@@ -136,7 +136,7 @@ if env.get("PIOENV") == "heltec-v3":
         projenv.Append(CPPDEFINES=[("MVT_WSS_STRESS_TEST", 1)])
         env.Append(LINKFLAGS=["-Wl,--wrap=esp_wifi_init"])
     verObj["short"] = "2.7.15"
-    generation = int(os.environ.get("MVT_OTA_GENERATION", "41"))
+    generation = int(os.environ.get("MVT_OTA_GENERATION", "42"))
     if generation < 0 or generation > 2147483647:
         raise ValueError("Invalid OTA generation")
     ota_header = join(env["PROJECT_DIR"], "src/modules/MvtOtaGeneration.h")
