@@ -41,6 +41,11 @@ private:
     bool stressRadioPending=false;
     bool stressRejoinPending=false;
 #endif
+    bool equipmentKeyTag(uint8_t channel, char (&tag)[65]);
+    void configureEquipmentChannel(const cJSON *command);
+    void equipmentTransmit(const cJSON *command);
+    void sendEquipmentEvent(cJSON *event);
+    std::deque<std::string> equipmentEvents;
     struct Pending {
         Pending() = default;
         Pending(uint32_t packet, uint32_t node, uint32_t tick, const std::string &type,

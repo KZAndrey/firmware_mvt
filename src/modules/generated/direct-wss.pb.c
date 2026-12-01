@@ -69,6 +69,15 @@ PB_BIND(movetain_direct_v1_ChatStatusUpdate, movetain_direct_v1_ChatStatusUpdate
 PB_BIND(movetain_direct_v1_RadioKeyCommand, movetain_direct_v1_RadioKeyCommand, AUTO)
 
 
+PB_BIND(movetain_direct_v1_GpioSetup, movetain_direct_v1_GpioSetup, AUTO)
+
+
+PB_BIND(movetain_direct_v1_GpioSetupResult, movetain_direct_v1_GpioSetupResult, AUTO)
+
+
+PB_BIND(movetain_direct_v1_EquipmentRadio, movetain_direct_v1_EquipmentRadio, AUTO)
+
+
 PB_BIND(movetain_direct_v1_RadioKeyResult, movetain_direct_v1_RadioKeyResult, AUTO)
 
 

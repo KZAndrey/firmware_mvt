@@ -1,4 +1,4 @@
-// Generated; do not edit. Source SHA-256: 11d0ebdd371c5e288f3d6a4a444a393afb43c8c17057bfc45bf7e3a5534304ec
+// Generated; do not edit. Source SHA-256: ac1d16ade8dc0fe9e03e56694efaf5bbddc9ae7a9be259a00f2c6e75a150cb41
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -24,6 +24,8 @@ static const Field fields_AuthGateway[] = {
     {"nodeId",3,7,0,false,false},
     {"nodeName",4,9,0,false,false},
     {"firmwareVersion",5,9,0,false,false},
+    {"equipmentRadio",6,8,0,false,false},
+    {"gpioSetup",7,8,0,false,false},
 };
 static const Field fields_AuthGatewaySuccess[] = {
     {"timestamp",1,4,0,false,false},
@@ -190,6 +192,29 @@ static const Field fields_RadioKeyCommand[] = {
     {"expectedKey",6,12,0,false,false},
     {"verified",7,8,0,false,false},
 };
+static const Field fields_GpioSetup[] = {
+    {"requestId",1,9,0,false,false},
+    {"nodeId",2,7,0,false,false},
+    {"psk",3,12,0,false,false},
+    {"expected",4,9,0,false,false},
+};
+static const Field fields_GpioSetupResult[] = {
+    {"requestId",1,9,0,false,false},
+    {"status",2,9,0,false,false},
+    {"revision",3,9,0,false,false},
+};
+static const Field fields_EquipmentRadio[] = {
+    {"id",1,7,0,false,false},
+    {"from",2,7,0,false,false},
+    {"to",3,7,0,false,false},
+    {"port",4,13,0,false,false},
+    {"payload",5,12,0,false,false},
+    {"requestId",6,7,0,false,false},
+    {"wantAck",7,8,0,false,false},
+    {"wantResponse",8,8,0,false,false},
+    {"keyTag",9,9,0,false,false},
+    {"error",10,9,0,false,false},
+};
 static const Field fields_RadioKeyResult[] = {
     {"requestId",1,9,0,false,false},
     {"nodeId",2,7,0,false,false},
@@ -238,7 +263,7 @@ static const Field fields_FirmwareUpdate[] = {
     {"roomId",1,9,0,false,false},
     {"nodeId",2,7,0,false,false},
     {"jobId",3,9,0,false,false},
-    {"manifest",4,11,26,false,false},
+    {"manifest",4,11,29,false,false},
 };
 static const Field fields_FirmwareUpdateState[] = {
     {"jobId",1,9,0,false,false},
@@ -277,8 +302,8 @@ static const Field fields_DiagnosticResult[] = {
     {"pm25",20,1,0,false,true},
     {"outboundKnown",21,8,0,false,true},
     {"returnRouteKnown",22,8,0,false,true},
-    {"outbound",23,11,29,true,false},
-    {"returnRoute",24,11,29,true,false},
+    {"outbound",23,11,32,true,false},
+    {"returnRoute",24,11,32,true,false},
     {"outboundLastSnr",25,1,0,false,true},
     {"returnLastSnr",26,1,0,false,true},
     {"final",27,8,0,false,true},
@@ -307,7 +332,7 @@ static const Message messages[] = {
     {fields_Heartbeat,1},
     {fields_HeartbeatAck,1},
     {fields_FirmwareChunk,5},
-    {fields_AuthGateway,5},
+    {fields_AuthGateway,7},
     {fields_AuthGatewaySuccess,1},
     {fields_Error,2},
     {fields_Diagnostic,17},
@@ -324,6 +349,9 @@ static const Message messages[] = {
     {fields_ChatMessage,1},
     {fields_ChatStatusUpdate,4},
     {fields_RadioKeyCommand,7},
+    {fields_GpioSetup,4},
+    {fields_GpioSetupResult,3},
+    {fields_EquipmentRadio,10},
     {fields_RadioKeyResult,6},
     {fields_RadioCommand,3},
     {fields_HopLimit,1},
@@ -338,6 +366,6 @@ static const Message messages[] = {
     {fields_CommandState,7},
     {fields_CommandThrottled,5},
 };
-static const uint8_t bodies[] = {0,3,4,5,0,1,9,10,12,13,17,18,15,31,30,30,30,30,30,32,20,28,19,27,2,22,23,24,24,25,25,21,21,21,21,11};
-static const char *const kinds[] = {"INVALID","AUTH_GATEWAY","AUTH_GATEWAY_SUCCESS","ERROR","GATEWAY_HEARTBEAT","GATEWAY_HEARTBEAT_ACK","GATEWAY_INFO","NODE_UPDATE","NODE_RADIO_ACTIVITY","NODE_REMOVE","CHAT_MESSAGE","CHAT_STATUS_UPDATE","WAYPOINT","RADIO_COMMAND_STATE","AIR_SENSOR_RESULT","PING_RESULT","POLL_ENV_RESULT","TRACEROUTE_RESULT","TRACEROUTE_TIMEOUT","COMMAND_THROTTLED","RADIO_KEY_RESULT","FIRMWARE_UPDATE_STATE","CMD_RADIO_KEY","CMD_FIRMWARE_UPDATE","CMD_FIRMWARE_CHUNK","CMD_SET_WSS_HOP_LIMIT","CMD_REFRESH_GATEWAY","WAYPOINT_DELETED","CMD_DELETE_WAYPOINT","CMD_TX_LORA_CHAT","CMD_TX_LORA_WAYPOINT","CMD_POLL_AIR","CMD_PING_NODE","CMD_POLL_ENV","CMD_TRACEROUTE","BATCH_UPDATE"};
+static const uint8_t bodies[] = {0,3,4,5,0,1,9,10,12,13,17,18,15,34,33,33,33,33,33,35,23,31,19,30,2,25,26,27,27,28,28,24,24,24,24,11,22,22,20,21};
+static const char *const kinds[] = {"INVALID","AUTH_GATEWAY","AUTH_GATEWAY_SUCCESS","ERROR","GATEWAY_HEARTBEAT","GATEWAY_HEARTBEAT_ACK","GATEWAY_INFO","NODE_UPDATE","NODE_RADIO_ACTIVITY","NODE_REMOVE","CHAT_MESSAGE","CHAT_STATUS_UPDATE","WAYPOINT","RADIO_COMMAND_STATE","AIR_SENSOR_RESULT","PING_RESULT","POLL_ENV_RESULT","TRACEROUTE_RESULT","TRACEROUTE_TIMEOUT","COMMAND_THROTTLED","RADIO_KEY_RESULT","FIRMWARE_UPDATE_STATE","CMD_RADIO_KEY","CMD_FIRMWARE_UPDATE","CMD_FIRMWARE_CHUNK","CMD_SET_WSS_HOP_LIMIT","CMD_REFRESH_GATEWAY","WAYPOINT_DELETED","CMD_DELETE_WAYPOINT","CMD_TX_LORA_CHAT","CMD_TX_LORA_WAYPOINT","CMD_POLL_AIR","CMD_PING_NODE","CMD_POLL_ENV","CMD_TRACEROUTE","BATCH_UPDATE","CMD_EQUIPMENT_RADIO","EQUIPMENT_RADIO","CMD_GPIO_SETUP","GPIO_SETUP_RESULT"};
 }

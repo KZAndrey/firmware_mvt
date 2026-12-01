@@ -6,7 +6,7 @@
 // direct-wss.proto envelope. Views borrow the received frame; no heap allocation.
 namespace MvtWssWire {
 constexpr size_t MaxFrame=4096;
-constexpr uint8_t Version=1, MaxKind=35;
+constexpr uint8_t Version=1, MaxKind=39;
 constexpr uint64_t MaxInteger=9007199254740991ULL;
 struct View {uint8_t kind=0;const uint8_t *payload=nullptr;size_t size=0;};
 struct Reader {

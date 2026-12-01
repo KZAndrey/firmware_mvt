@@ -134,6 +134,7 @@ class Channels
      * Return the key used for encrypting this channel (if channel is secondary and no key provided, use the primary channel's
      * PSK)
      */
+    friend class MvtWssGateway;
     CryptoKey getKey(ChannelIndex chIndex);
 };
 

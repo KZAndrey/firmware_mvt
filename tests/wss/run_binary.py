@@ -36,6 +36,10 @@ with (build/'vectors.txt').open('w', encoding='utf-8') as output:
     run([str(exe), str(build/'ota.bin')], stdout=output)
 run(['node', 'scripts/test-direct-wss-cross.js', str(build/'vectors.txt')], cwd=relay)
 
+exe=build/'gpio_setup_test.exe'
+run([zig,'c++','-std=c++14','-Isrc','-I'+str(nanopb),'tests/wss/gpio_setup_test.cpp','-o',str(exe)])
+run([str(exe)])
+
 # Domain-message codec used by the production gateway, including key and signed
 # manifest conversion. Keep byte equality and allocation-failure coverage here.
 run(['node','scripts/test-direct-wss-domain.js','prepare',str(build/'domain.jsonl')],cwd=relay)

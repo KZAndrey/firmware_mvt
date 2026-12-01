@@ -1,6 +1,8 @@
 #include "configuration.h"
 #if HAS_MVT_WSS_GATEWAY
 #include "MvtWssGateway.h"
+#include "MvtGpioSetup.h"
+#include "SafeFile.h"
 #include "MvtWssMessageCodec.h"
 #include "MvtWssMetadata.h"
 #include "mesh/wifi/WiFiAPClient.h"
@@ -17,6 +19,8 @@
 #include "NodeDB.h"
 #include "TypeConversions.h"
 #include <mbedtls/base64.h>
+#include <mbedtls/sha256.h>
+#include "mesh/generated/meshtastic/remote_hardware.pb.h"
 #include "PowerStatus.h"
 #include "Router.h"
 #include "RadioLibInterface.h"
@@ -407,6 +411,7 @@ void MvtWssGateway::disconnectWs() {
     if (!transport.active()) finishDisconnect();
 }
 void MvtWssGateway::finishDisconnect() {
+    equipmentEvents.clear();
     // Receiver has joined: releasing its frame is now safe without waiting.
     MvtWssRxBuffer().swap(frame); frameExpected = 0; inputFault = false;
     socketConnected = false; authenticated = false; authSent = false;
@@ -455,7 +460,7 @@ bool MvtWssGateway::sendDocument(cJSON *p) {
     if(!size)return false;
     // Chat remains in outgoing until Relay acknowledges it. Do not also replay
     // the transport copy, which would create an unbounded duplicate chain.
-    const bool replay = !priority && strcmp(type,"CHAT_MESSAGE") && strcmp(type,"NODE_UPDATE") && strcmp(type,"NODE_RADIO_ACTIVITY") && !cJSON_IsTrue(get(p, "snapshot"));
+    const bool replay = !priority && strcmp(type,"GPIO_SETUP_RESULT") && strcmp(type,"EQUIPMENT_RADIO") && strcmp(type,"CHAT_MESSAGE") && strcmp(type,"NODE_UPDATE") && strcmp(type,"NODE_RADIO_ACTIVITY") && !cJSON_IsTrue(get(p, "snapshot"));
     if(!transport.sendOwned(reinterpret_cast<char *>(bytes.get()),size,free,priority,replay))return false;
     bytes.release();
     return true;
@@ -782,10 +787,133 @@ void MvtWssGateway::acceptVerifiedContact(const meshtastic_SharedContact &contac
     if (pkiConflicts.erase(contact.node_num)) publishNode(nodeDocument(contact.node_num, false));
 }
 
+bool MvtWssGateway::equipmentKeyTag(uint8_t channel, char (&tag)[65]) {
+    if (channel >= channels.getNumChannels() || strcmp(channels.getName(channel), "gpio")) return false;
+    auto key = channels.getKey(channel);
+    uint8_t digest[32];
+    if ((key.length != 16 && key.length != 32) || mbedtls_sha256_ret(key.bytes, key.length, digest, 0)) return false;
+    for (unsigned i = 0; i < sizeof(digest); ++i) snprintf(tag + i * 2, 3, "%02x", digest[i]);
+    return true;
+}
+
+void MvtWssGateway::sendEquipmentEvent(cJSON *message) {
+    if (!message || !authenticated || retiring || inputFault) return;
+    if (equipmentEvents.empty() && sendDocument(message)) return;
+    // A radio burst may race the current TLS write. Never carry radio replies
+    // across sessions; reliable sensors retry until their durable receipt.
+    if (equipmentEvents.size() < 8) {
+        auto text = serialize(message);
+        if (!text.empty() && text.size() < 512) equipmentEvents.push_back(std::move(text));
+    }
+}
+
+void MvtWssGateway::configureEquipmentChannel(const cJSON *cmd) {
+    uint32_t target = 0;
+    const char *request = str(cmd, "requestId");
+    if (strlen(request) != 36 || !identifier(cmd,"nodeId",target) || target != nodeDB->getNodeNum()) return;
+    char revision[65] = {};
+    auto apply = [&]() -> const char * {
+        if (config.security.is_managed || owner.is_licensed || mvtOtaUpdater.active()) return "LOCKED";
+        const char *encoded = str(cmd,"psk");
+        uint8_t raw[32]; size_t size = 0;
+        if (mbedtls_base64_decode(raw,sizeof(raw),&size,reinterpret_cast<const uint8_t *>(encoded),strlen(encoded))) return "INVALID_KEY";
+        std::unique_ptr<meshtastic_ChannelFile> staged(new(std::nothrow) meshtastic_ChannelFile(channelFile));
+        if (!staged) return "FAILED";
+        int slot = -1;
+        auto matches = [&](int i) {
+            auto current = channels.getKey(i);
+            return current.length == int(size) && !memcmp(raw,current.bytes,size);
+        };
+        auto fingerprint = [&](int i, char (&tag)[65]) {
+            // Include slot and effective key (a secondary can inherit its primary key).
+            const auto effective = channels.getKey(i);
+            uint8_t digest[32], data[34] = {uint8_t(i),uint8_t(effective.length)};
+            memcpy(data+2,effective.bytes,32);
+            if (mbedtls_sha256_ret(data,sizeof(data),digest,0)) return false;
+            for(unsigned j=0;j<32;++j) snprintf(tag+2*j,3,"%02x",digest[j]);
+            return true;
+        };
+        const char *status = mvtPrepareGpio(*staged,channels.getPrimaryIndex(),raw,size,str(cmd,"expected"),revision,slot,matches,fingerprint);
+        if (strcmp(status,"CREATED") && strcmp(status,"UPDATED")) return status;
+        std::unique_ptr<uint8_t[]> data(new(std::nothrow) uint8_t[meshtastic_ChannelFile_size]);
+        if (!data) return "FAILED";
+        auto stream = pb_ostream_from_buffer(data.get(),meshtastic_ChannelFile_size);
+        if (!pb_encode(&stream,&meshtastic_ChannelFile_msg,staged.get())) return "FAILED";
+        SafeFile file(channelFileName,true);
+        if (file.write(data.get(),stream.bytes_written)!=stream.bytes_written || !file.close()) return "SAVE_FAILED";
+        channels.setChannel(staged->channels[slot]);
+        channels.onConfigChanged();
+        return status;
+    };
+    const char *status = apply();
+    auto result = json(event("GPIO_SETUP_RESULT"));
+    setString(result.get(),"requestId",request);
+    setString(result.get(),"status",status);
+    if (!strcmp(status,"CONFLICT")) setString(result.get(),"revision",revision);
+    sendEquipmentEvent(result.get());
+}
+
+void MvtWssGateway::equipmentTransmit(const cJSON *cmd) {
+    uint32_t id = 0, target = 0, source = 0;
+    if (!identifier(cmd, "id", id) || !id || !identifier(cmd, "from", source) ||
+        source != nodeDB->getNodeNum() || !identifier(cmd, "to", target) ||
+        target <= 1 || target == UINT32_MAX || target == source) return;
+    auto fail = [&](const char *reason) {
+        auto e = json(event("EQUIPMENT_RADIO"));
+        setNumber(e.get(), "id", id); setString(e.get(), "error", reason); sendEquipmentEvent(e.get());
+    };
+    char tag[65]; unsigned channel = 0;
+    for (; channel < channels.getNumChannels(); ++channel)
+        if (equipmentKeyTag(channel, tag) && !strcmp(tag, str(cmd, "keyTag"))) break;
+    if (channel == channels.getNumChannels()) { fail("EQUIPMENT_GPIO_KEY_MISMATCH"); return; }
+    const int port = int(number(cmd, "port"));
+    uint8_t data[128]; size_t size = 0;
+    const char *b64 = str(cmd, "payload");
+    if ((port != 2 && port != 10) || mbedtls_base64_decode(data, sizeof(data), &size,
+        reinterpret_cast<const uint8_t *>(b64), strlen(b64)) || !size) return;
+    auto *p = packet(target, id);
+    if (!p) { fail("EQUIPMENT_RADIO_TX_FAILED"); return; }
+    p->channel = channel;
+    p->want_ack = jsonBool(cmd, "wantAck");
+    p->decoded.want_response = jsonBool(cmd, "wantResponse");
+    p->decoded.portnum = static_cast<meshtastic_PortNum>(port);
+    p->decoded.payload.size = size;
+    memcpy(p->decoded.payload.bytes, data, size);
+    // sendLocal interprets channel index zero as "choose from NodeDB".
+    // This validated unicast must keep the explicitly matched gpio channel.
+    if (!router->getQueueStatus().maxlen) {
+        packetPool.release(p); fail("EQUIPMENT_RADIO_TX_FAILED"); return;
+    }
+    if (router->send(p) != ERRNO_OK) fail("EQUIPMENT_RADIO_TX_FAILED");
+}
+
 ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
     if (!wantPacket(&mp) || mp.decoded.payload.size > sizeof(mp.decoded.payload.bytes)) return ProcessMessage::CONTINUE;
     uint32_t from = mp.from ? mp.from : nodeDB->getNodeNum();
     bool local = from == nodeDB->getNodeNum();
+    const auto port = mp.decoded.portnum;
+    if (!local && authenticated && !mp.pki_encrypted && mp.id && (mp.to == nodeDB->getNodeNum() || mp.to == UINT32_MAX) &&
+        (port == 2 || port == 5 || port == 10) && mp.decoded.payload.size <= 128) {
+        char tag[65];
+        bool equipmentChannel = equipmentKeyTag(mp.channel, tag);
+        // RemoteHardware broadcasts GPIOS_CHANGED on the primary channel.
+        // It is only a wake-up hint. Relay obtains levels with a keyed GPIO read.
+        if (!equipmentChannel && mp.to == UINT32_MAX && port == 2 && mp.channel == channels.getPrimaryIndex()) {
+            meshtastic_HardwareMessage hw = meshtastic_HardwareMessage_init_default;
+            if (decodeProto(mp, &meshtastic_HardwareMessage_msg, &hw) && hw.type == meshtastic_HardwareMessage_Type_GPIOS_CHANGED)
+                for (unsigned i = 0; i < channels.getNumChannels() && !equipmentChannel; ++i)
+                    equipmentChannel = equipmentKeyTag(i, tag);
+        }
+        if (equipmentChannel) {
+            auto e = json(event("EQUIPMENT_RADIO"));
+            setNumber(e.get(), "from", from); setNumber(e.get(), "to", mp.to); setNumber(e.get(), "id", mp.id);
+            setNumber(e.get(), "requestId", mp.decoded.request_id); setNumber(e.get(), "port", port);
+            setString(e.get(), "keyTag", tag);
+            cJSON_AddItemToObject(e.get(), "payload", MvtWssMessageCodec::byteString(mp.decoded.payload.bytes, mp.decoded.payload.size, false));
+            sendEquipmentEvent(e.get());
+            return ProcessMessage::CONTINUE;
+        }
+    }
     // Only live received packets prove activity; NodeDB snapshots never do.
     // Drop offline activity reports instead of replaying them after reconnection.
     if (!local && authenticated && mp.id && mp.rx_time >= 1577836800) {
@@ -1033,7 +1161,7 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
 void MvtWssGateway::handleIncomingCommand(const uint8_t *data,size_t size) {
     MvtWssWire::View view;
     if(!MvtWssWire::decode(data,size,view)){inputFault=true;return;}
-    const bool allowed=view.kind==2||view.kind==3||view.kind==5||view.kind==11||(view.kind>=22&&view.kind<=34);
+    const bool allowed=view.kind==2||view.kind==3||view.kind==5||view.kind==11||(view.kind>=22&&view.kind<=34)||view.kind==36||view.kind==38;
     if(!allowed){inputFault=true;return;}
     if(view.kind==24){
         if(!authenticated||authBlocked)return;
@@ -1089,6 +1217,8 @@ void MvtWssGateway::handleIncomingDocument(cJSON *document) {
         return;
     }
     if (!authenticated || authBlocked) return;
+    if(type=="CMD_GPIO_SETUP") { configureEquipmentChannel(j.get()); return; }
+    if(type=="CMD_EQUIPMENT_RADIO") { equipmentTransmit(j.get()); return; }
     if(type=="CHAT_STATUS_UPDATE") {
         uint32_t id=0;
         if(strcmp(str(j.get(),"status"),"RECEIVED") || !identifier(j.get(),"id",id) || !id || id!=awaitingChatId)return;
@@ -1589,6 +1719,10 @@ int32_t MvtWssGateway::runOnce() {
     }
     networkRecovery.healthy();
     if (uint32_t(millis() - lastHeartbeatMs) >= 15000) sendHeartbeat();
+    if (!equipmentEvents.empty() && transport.canSend(false)) {
+        auto e = json(cJSON_Parse(equipmentEvents.front().c_str()));
+        if (sendDocument(e.get())) equipmentEvents.pop_front();
+    }
     // Wait for a clock before replaying events; never send uptime as Unix time.
     if (!nowMs()) return 100;
     advanceAirPolls();
