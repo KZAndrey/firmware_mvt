@@ -109,7 +109,7 @@ Import("projenv")
 prefsLoc = projenv["PROJECT_DIR"] + "/version.properties"
 verObj = readProps(prefsLoc)
 if env.get("PIOENV") == "heltec-v3":
-    verObj["long"] = "2.7.15.16.11"
+    verObj["long"] = "2.7.15.01.12"
     local_build_name = os.environ.get("MVT_LOCAL_BUILD_NAME", "")
     if local_build_name:
         if not local_build_name.isalnum() or len(local_build_name) > 12:
