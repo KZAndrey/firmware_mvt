@@ -60,6 +60,7 @@ meshtastic_LocalConfig config = meshtastic_LocalConfig_init_default;
 meshtastic_LocalModuleConfig moduleConfig = meshtastic_LocalModuleConfig_init_default;
 meshtastic_User owner = meshtastic_User_init_default;
 Pool packetPool;
+meshtastic_ChannelFile channelFile{};
 Channels channels;
 NodeDB db;
 NodeDB *nodeDB = &db;

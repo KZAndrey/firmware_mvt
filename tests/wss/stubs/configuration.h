@@ -33,5 +33,25 @@ inline size_t pb_encode_to_bytes(uint8_t *dest, size_t capacity, const pb_msgdes
 }
 struct Pool { void release(meshtastic_MeshPacket *p) { delete p; } };
 extern Pool packetPool;
-struct Channels { uint8_t getPrimaryIndex() const { return 0; } const char *getName(size_t) const { return "LongFast"; } };
+extern meshtastic_ChannelFile channelFile;
+struct Channels {
+    uint8_t getPrimaryIndex() const { return 0; }
+    size_t getNumChannels() const { return channelFile.channels_count; }
+    const char *getName(size_t i) const {
+        return i < getNumChannels() && channelFile.channels[i].settings.name[0]
+            ? channelFile.channels[i].settings.name : "LongFast";
+    }
+    struct Key { int length; uint8_t bytes[32]; };
+    Key getKey(size_t i) const {
+        Key k{};
+        if (i < getNumChannels()) {
+            const auto &psk = channelFile.channels[i].settings.psk;
+            k.length = psk.size;
+            memcpy(k.bytes, psk.bytes, psk.size);
+        }
+        return k;
+    }
+    void setChannel(const meshtastic_Channel &ch) { channelFile.channels[ch.index] = ch; }
+    void onConfigChanged() {}
+};
 extern Channels channels;

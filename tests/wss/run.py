@@ -121,11 +121,11 @@ with (build / 'compile.log').open('w', encoding='utf-8') as log:
     test_metadata_version(root, build, zig, env, flags, generated, objects)
     exe = build / 'gateway_test.exe'
     subprocess.run([zig, 'c++', *flags, '-std=c++11', 'tests/wss/gateway_test.cpp',
-                    'src/modules/MvtWssGateway.cpp', *generated, *objects, '-o', str(exe)],
+                    'src/modules/MvtWssGateway.cpp', *generated, *objects, '-lbcrypt', '-o', str(exe)],
                    env=env, stdout=log, stderr=log, check=True)
     stress_gateway=build/'stress_gateway_test.exe'
     subprocess.run([zig,'c++',*flags,'-std=c++11','-DMVT_WSS_STRESS_TEST=1','tests/wss/gateway_test.cpp',
-                    'src/modules/MvtWssGateway.cpp','src/modules/MvtWssStressControl.cpp',*generated,*objects,'-o',str(stress_gateway)],
+                    'src/modules/MvtWssGateway.cpp','src/modules/MvtWssStressControl.cpp',*generated,*objects,'-lbcrypt','-o',str(stress_gateway)],
                    env=env,stdout=log,stderr=log,check=True)
 subprocess.run([str(cancellation_test)], check=True)
 subprocess.run(['node', 'tests/wss/portal-vectors.js', args.relay, str(build / 'vectors.jsonl')], check=True)

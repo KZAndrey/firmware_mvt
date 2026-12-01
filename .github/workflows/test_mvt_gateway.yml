@@ -29,5 +29,5 @@ jobs:
           for source in .tools/nanopb/pb_common.c .tools/nanopb/pb_decode.c .tools/nanopb/pb_encode.c .tools/cjson/cJSON.c; do
             gcc "${flags[@]}" -c "$source" -o "/tmp/$(basename "$source").o"
           done
-          g++ -std=c++11 "${flags[@]}" tests/wss/gateway_test.cpp src/modules/MvtWssGateway.cpp src/mesh/generated/meshtastic/*.cpp /tmp/pb_*.c.o /tmp/cJSON.c.o -o /tmp/mvt-gateway-test
+          g++ -std=c++11 "${flags[@]}" tests/wss/gateway_test.cpp src/modules/MvtWssGateway.cpp src/mesh/generated/meshtastic/*.cpp /tmp/pb_*.c.o /tmp/cJSON.c.o -lcrypto -o /tmp/mvt-gateway-test
           timeout 30s /tmp/mvt-gateway-test
