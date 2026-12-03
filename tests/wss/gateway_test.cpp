@@ -476,6 +476,7 @@ int main(int argc, char **argv) {
     testMillis += 120001; healthyTick(g); CHECK(g.polls.empty());
     command(g, "{\"type\":\"CMD_POLL_ENV\",\"targetNodeId\":2864434397}"); sent = radio.sent.back();
     t = meshtastic_Telemetry_init_default; t.which_variant = meshtastic_Telemetry_environment_metrics_tag;
+    t.time = 1699999980;
     t.variant.environment_metrics.has_temperature = true; t.variant.environment_metrics.temperature = -12.5;
     t.variant.environment_metrics.has_gas_resistance = true; t.variant.environment_metrics.gas_resistance = 125.5;
     t.variant.environment_metrics.has_relative_humidity = true; t.variant.environment_metrics.relative_humidity = 75;
@@ -485,6 +486,8 @@ int main(int argc, char **argv) {
     CHECK(nget(result.get(), "gasResistance") == 125.5);
     // Real AirQualityMetrics wire fields: explicit zero wins over environmental fallback.
     t = meshtastic_Telemetry_init_default; t.which_variant = meshtastic_Telemetry_air_quality_metrics_tag;
+    t.time = 1700000000;
+    t.variant.air_quality_metrics.has_co2_temperature = true; t.variant.air_quality_metrics.co2_temperature = -3;
     t.variant.air_quality_metrics.has_pm25_standard = true; t.variant.air_quality_metrics.pm25_standard = 0;
     t.variant.air_quality_metrics.has_pm25_environmental = true; t.variant.air_quality_metrics.pm25_environmental = 19;
     t.variant.air_quality_metrics.has_co2 = true; t.variant.air_quality_metrics.co2 = 720;
@@ -493,6 +496,8 @@ int main(int argc, char **argv) {
     g.handleReceived(p); result = lastEvent(g, "NODE_UPDATE");
     auto *airNode = cJSON_GetObjectItem(result.get(), "node");
     CHECK(nget(airNode, "pm25") == 0 && nget(airNode, "co2") == 720);
+    CHECK(nget(airNode, "temp") == -12.5 && nget(airNode, "tempAtMs") == 1699999980000ULL);
+    CHECK(nget(airNode, "pm25AtMs") == 1700000000000ULL && nget(airNode, "co2AtMs") == 1700000000000ULL);
     CHECK(!cJSON_GetObjectItem(airNode, "iaq"));
     command(g, "{\"type\":\"CMD_TRACEROUTE\",\"targetNodeId\":2864434397}"); sent = radio.sent.back();
     meshtastic_RouteDiscovery route = meshtastic_RouteDiscovery_init_default;

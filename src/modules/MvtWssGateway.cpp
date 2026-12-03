@@ -247,21 +247,28 @@ void deviceMetrics(cJSON *n, const meshtastic_DeviceMetrics &m) {
     if (m.has_channel_utilization) setNumber(n, "channelUtilization", m.channel_utilization);
     if (m.has_air_util_tx) setNumber(n, "airUtilTx", m.air_util_tx);
 }
-void environmentMetrics(cJSON *n, const meshtastic_EnvironmentMetrics &m, bool result = false) {
-    if (m.has_temperature) setNumber(n, result ? "temperature" : "temp", m.temperature);
-    if (m.has_relative_humidity) setNumber(n, "humidity", m.relative_humidity);
-    if (m.has_barometric_pressure) setNumber(n, "pressure", m.barometric_pressure);
-    if (m.has_iaq) setNumber(n, "iaq", m.iaq);
-    if (m.has_gas_resistance) setNumber(n, "gasResistance", m.gas_resistance);
+void sampleMetric(cJSON *node, const char *field, const char *timeField, double value, uint64_t stamp) {
+    if (!std::isfinite(value) || (stamp && number(node, timeField) > double(stamp))) return;
+    setNumber(node, field, value);
+    setNumber(node, timeField, double(stamp));
 }
-void airMetrics(cJSON *n, const meshtastic_AirQualityMetrics &m, bool result = false) {
-    if (m.has_co2_temperature) setNumber(n, result ? "temperature" : "temp", m.co2_temperature);
-    if (m.has_co2_humidity) setNumber(n, "humidity", m.co2_humidity);
-    if (m.has_pm_temperature) setNumber(n, result ? "temperature" : "temp", m.pm_temperature);
-    if (m.has_pm_humidity) setNumber(n, "humidity", m.pm_humidity);
-    if (m.has_co2) setNumber(n, "co2", m.co2);
-    if (m.has_pm25_standard) setNumber(n, "pm25", m.pm25_standard);
-    else if (m.has_pm25_environmental) setNumber(n, "pm25", m.pm25_environmental);
+uint64_t sampleTime(uint32_t seconds, uint64_t now) {
+    uint64_t ms = uint64_t(seconds) * 1000;
+    return seconds >= 1577836800 && (!now || ms <= now + 60000) ? ms : 0;
+}
+void environmentMetrics(cJSON *n, const meshtastic_EnvironmentMetrics &m, uint64_t stamp) {
+    if (m.has_temperature) sampleMetric(n, "temp", "tempAtMs", m.temperature, stamp);
+    if (m.has_relative_humidity) sampleMetric(n, "humidity", "humidityAtMs", m.relative_humidity, stamp);
+    if (m.has_barometric_pressure) sampleMetric(n, "pressure", "pressureAtMs", m.barometric_pressure, stamp);
+    if (m.has_iaq) sampleMetric(n, "iaq", "iaqAtMs", m.iaq, stamp);
+    if (m.has_gas_resistance) sampleMetric(n, "gasResistance", "gasResistanceAtMs", m.gas_resistance, stamp);
+}
+void airMetrics(cJSON *n, const meshtastic_AirQualityMetrics &m, uint64_t stamp) {
+    if (m.has_pm_humidity || m.has_co2_humidity)
+        sampleMetric(n, "humidity", "humidityAtMs", m.has_pm_humidity ? m.pm_humidity : m.co2_humidity, stamp);
+    if (m.has_co2) sampleMetric(n, "co2", "co2AtMs", m.co2, stamp);
+    if (m.has_pm25_standard || m.has_pm25_environmental)
+        sampleMetric(n, "pm25", "pm25AtMs", m.has_pm25_standard ? m.pm25_standard : m.pm25_environmental, stamp);
 }
 const char *regionName(int value) {
     switch (value) {
@@ -746,10 +753,20 @@ void MvtWssGateway::finishDiagnostic(const Pending &p, bool success, const mesht
     if (telemetry && telemetry->which_variant == meshtastic_Telemetry_device_metrics_tag &&
         telemetry->variant.device_metrics.has_battery_level)
         cJSON_AddNumberToObject(e, "batteryPct", std::min(uint32_t(100), telemetry->variant.device_metrics.battery_level));
-    if (telemetry && telemetry->which_variant == meshtastic_Telemetry_environment_metrics_tag)
-        environmentMetrics(e, telemetry->variant.environment_metrics, true);
-    if (telemetry && telemetry->which_variant == meshtastic_Telemetry_air_quality_metrics_tag)
-        airMetrics(e, telemetry->variant.air_quality_metrics, true);
+    if (telemetry && telemetry->which_variant == meshtastic_Telemetry_environment_metrics_tag) {
+        const auto &m = telemetry->variant.environment_metrics;
+        if (m.has_temperature) setNumber(e, "temperature", m.temperature);
+        if (m.has_relative_humidity) setNumber(e, "humidity", m.relative_humidity);
+        if (m.has_barometric_pressure) setNumber(e, "pressure", m.barometric_pressure);
+        if (m.has_iaq) setNumber(e, "iaq", m.iaq);
+        if (m.has_gas_resistance) setNumber(e, "gasResistance", m.gas_resistance);
+    }
+    if (telemetry && telemetry->which_variant == meshtastic_Telemetry_air_quality_metrics_tag) {
+        const auto &m = telemetry->variant.air_quality_metrics;
+        if (m.has_pm25_standard || m.has_pm25_environmental) setNumber(e, "pm25", m.has_pm25_standard ? m.pm25_standard : m.pm25_environmental);
+        if (m.has_co2) setNumber(e, "co2", m.co2);
+        if (m.has_pm_humidity || m.has_co2_humidity) setNumber(e, "humidity", m.has_pm_humidity ? m.pm_humidity : m.co2_humidity);
+    }
     if (p.kind == "trace" && mp && success) {
         meshtastic_RouteDiscovery r = meshtastic_RouteDiscovery_init_default;
         if (decodeProto(*mp, &meshtastic_RouteDiscovery_msg, &r)) {
@@ -1042,9 +1059,9 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
     if (local && hasTelemetry && !mp.decoded.want_response) {
         auto n = json(nodeDocument(from));
         if (telemetry.which_variant == meshtastic_Telemetry_environment_metrics_tag)
-            environmentMetrics(n.get(), telemetry.variant.environment_metrics);
+            environmentMetrics(n.get(), telemetry.variant.environment_metrics, sampleTime(telemetry.time, nowMs()));
         if (telemetry.which_variant == meshtastic_Telemetry_air_quality_metrics_tag)
-            airMetrics(n.get(), telemetry.variant.air_quality_metrics);
+            airMetrics(n.get(), telemetry.variant.air_quality_metrics, sampleTime(telemetry.time, nowMs()));
         cacheNode(key(from),n.get());
         if (authenticated) sendHeartbeat();
     }
@@ -1133,8 +1150,8 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
         }
     } else if (hasTelemetry) {
         if (telemetry.which_variant == meshtastic_Telemetry_device_metrics_tag) deviceMetrics(n.get(), telemetry.variant.device_metrics);
-        if (telemetry.which_variant == meshtastic_Telemetry_environment_metrics_tag) environmentMetrics(n.get(), telemetry.variant.environment_metrics);
-        if (telemetry.which_variant == meshtastic_Telemetry_air_quality_metrics_tag) airMetrics(n.get(), telemetry.variant.air_quality_metrics);
+        if (telemetry.which_variant == meshtastic_Telemetry_environment_metrics_tag) environmentMetrics(n.get(), telemetry.variant.environment_metrics, sampleTime(telemetry.time, nowMs()));
+        if (telemetry.which_variant == meshtastic_Telemetry_air_quality_metrics_tag) airMetrics(n.get(), telemetry.variant.air_quality_metrics, sampleTime(telemetry.time, nowMs()));
         if (telemetry.which_variant == meshtastic_Telemetry_health_metrics_tag && telemetry.variant.health_metrics.has_heart_bpm)
             setNumber(n.get(), "heartRate", telemetry.variant.health_metrics.heart_bpm);
         publishNode(n.release());
