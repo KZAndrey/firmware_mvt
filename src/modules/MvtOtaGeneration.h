@@ -1,2 +1,2 @@
 #pragma once
-#define MVT_OTA_GENERATION 42
+#define MVT_OTA_GENERATION 43
