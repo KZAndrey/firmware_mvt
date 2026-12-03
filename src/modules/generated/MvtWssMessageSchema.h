@@ -1,4 +1,4 @@
-// Generated; do not edit. Source SHA-256: ac1d16ade8dc0fe9e03e56694efaf5bbddc9ae7a9be259a00f2c6e75a150cb41
+// Generated; do not edit. Source SHA-256: 424bae6c436e9a60aa3a2ef07c13f7c75f047b969172ea5926e8aa1717f9c853
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -101,6 +101,7 @@ static const Field fields_Node[] = {
     {"mvIcon",36,9,0,false,false},
     {"phoneBattery",37,1,0,false,true},
     {"phoneCharging",38,8,0,false,true},
+    {"boardModelId",40,13,0,false,false},
     {"clearedFields",39,13,0,true,false},
 };
 static const Field fields_GatewayInfo[] = {
@@ -337,7 +338,7 @@ static const Message messages[] = {
     {fields_Error,2},
     {fields_Diagnostic,17},
     {fields_BootDiagnostic,7},
-    {fields_Node,39},
+    {fields_Node,40},
     {fields_GatewayInfo,17},
     {fields_NodeUpdate,3},
     {fields_BatchUpdate,2},

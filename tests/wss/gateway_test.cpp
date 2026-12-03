@@ -454,6 +454,9 @@ int main(int argc, char **argv) {
     p = incoming(0xaabbccdd, positionId, meshtastic_PortNum_POSITION_APP);
     p.decoded.payload.size = pb_encode_to_bytes(p.decoded.payload.bytes, sizeof(p.decoded.payload.bytes), &meshtastic_Position_msg, &position);
     g.handleReceived(p); healthyTick(g); CHECK(g.polls.empty());
+    result = lastEvent(g, "PING_RESULT");
+    CHECK(cJSON_IsTrue(cJSON_GetObjectItem(result.get(), "positionReceived")));
+    CHECK(cJSON_IsTrue(cJSON_GetObjectItem(result.get(), "telemetryReceived")));
     auto node = lastEvent(g, "NODE_UPDATE");
     CHECK(nget(cJSON_GetObjectItem(node.get(), "node"), "lat") == 49.94);
     // Empty GPS reply does not delete the last known location.

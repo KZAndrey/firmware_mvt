@@ -575,6 +575,7 @@ cJSON *MvtWssGateway::nodeDocument(uint32_t id, bool mv) {
     if (!p) p = cJSON_CreateObject();
     setString(p, "nodeKey", k.c_str()); setNumber(p, "nodeId", id); setString(p, "nodeHex", hex(id).c_str());
     auto *n = nodeDB->getMeshNode(id);
+    if (n && n->has_user && n->user.hw_model) setNumber(p, "boardModelId", n->user.hw_model);
     if (n && !mv) {
         if (n->has_user && n->user.short_name[0]) setString(p, "callsign", n->user.short_name);
         setString(p, "pkiSource", "WSS");
@@ -1141,6 +1142,7 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
         meshtastic_User u = meshtastic_User_init_default;
         if (decodeProto(mp, &meshtastic_User_msg, &u)) {
             setString(n.get(), "callsign", u.short_name[0] ? u.short_name : hex(from).c_str());
+            if (u.hw_model) setNumber(n.get(), "boardModelId", u.hw_model);
             setString(n.get(), "longName", u.long_name); setString(n.get(), "shortName", u.short_name); publishNode(n.release());
         }
     } else if (mp.decoded.portnum == meshtastic_PortNum_WAYPOINT_APP) {
