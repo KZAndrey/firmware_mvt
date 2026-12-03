@@ -499,6 +499,35 @@ int main(int argc, char **argv) {
     CHECK(nget(airNode, "temp") == -12.5 && nget(airNode, "tempAtMs") == 1699999980000ULL);
     CHECK(nget(airNode, "pm25AtMs") == 1700000000000ULL && nget(airNode, "co2AtMs") == 1700000000000ULL);
     CHECK(!cJSON_GetObjectItem(airNode, "iaq"));
+    // A sensor without an RTC can report the same value twice. Device telemetry must
+    // carry the cached receipt clock without advancing it.
+    {
+        meshtastic_Telemetry observed = meshtastic_Telemetry_init_default;
+        observed.which_variant = meshtastic_Telemetry_environment_metrics_tag;
+        observed.variant.environment_metrics.has_temperature = true;
+        observed.variant.environment_metrics.temperature = -16.4f;
+        auto sendObservation = [&]() {
+            auto sample = incoming(0x165adcba, 0, meshtastic_PortNum_TELEMETRY_APP);
+            sample.decoded.payload.size = pb_encode_to_bytes(sample.decoded.payload.bytes,
+                sizeof(sample.decoded.payload.bytes), &meshtastic_Telemetry_msg, &observed);
+            g.handleReceived(sample);
+            auto update = lastEvent(g, "NODE_UPDATE");
+            auto *node = cJSON_GetObjectItem(update.get(), "node");
+            CHECK(nget(node, "tempAtMs") == 0);
+            return nget(node, "tempRxMs");
+        };
+        const auto first = sendObservation();
+        testMillis += 10;
+        const auto second = sendObservation();
+        CHECK(first > 0 && second > first);
+        observed = meshtastic_Telemetry_init_default;
+        observed.which_variant = meshtastic_Telemetry_device_metrics_tag;
+        observed.variant.device_metrics.has_battery_level = true;
+        observed.variant.device_metrics.battery_level = 79;
+        testMillis += 10;
+        CHECK(sendObservation() == second);
+    }
+
     command(g, "{\"type\":\"CMD_TRACEROUTE\",\"targetNodeId\":2864434397}"); sent = radio.sent.back();
     meshtastic_RouteDiscovery route = meshtastic_RouteDiscovery_init_default;
     route.route_count = 1; route.route[0] = 7; route.snr_towards_count = 2; route.snr_towards[0] = 20; route.snr_towards[1] = -8;
@@ -894,7 +923,16 @@ int main(int argc, char **argv) {
         auto airResult=lastEvent(airG,"AIR_SENSOR_RESULT");CHECK(cJSON_IsTrue(cJSON_GetObjectItem(airResult.get(),"success")));
         CHECK(cJSON_IsTrue(cJSON_GetObjectItem(airResult.get(),"final")));CHECK(nget(airResult.get(),"pm25")==0&&nget(airResult.get(),"co2")==720);
         command(airG,"{\"type\":\"CMD_POLL_AIR\",\"targetNodeId\":2864434397}");
-        testMillis+=airG.airPolls.front().spacing;airG.advanceAirPolls();testMillis+=airG.airPolls.front().timeout+1;airG.advanceAirPolls();CHECK(airG.airPolls.empty());
+        CHECK(airG.airPolls.front().requestCount()==1);
+        testMillis+=airG.airPolls.front().spacing;airG.advanceAirPolls();
+        CHECK(airG.airPolls.front().ids[0]==0);
+        requestPacket=radio.sent.back();
+        requestStream=pb_istream_from_buffer(requestPacket.decoded.payload.bytes,requestPacket.decoded.payload.size);
+        q=meshtastic_Telemetry_init_default;
+        CHECK(pb_decode(&requestStream,&meshtastic_Telemetry_msg,&q));
+        CHECK(q.which_variant==meshtastic_Telemetry_air_quality_metrics_tag);
+        CHECK(airG.airPolls.front().values.empty());
+        testMillis+=airG.airPolls.front().timeout+1;airG.advanceAirPolls();CHECK(airG.airPolls.empty());
         airResult=lastEvent(airG,"AIR_SENSOR_RESULT");CHECK(cJSON_IsFalse(cJSON_GetObjectItem(airResult.get(),"success")));
         command(airG,"{\"type\":\"CMD_POLL_AIR\",\"targetNodeId\":2864434397}");
         auto &bme=airG.airPolls.front();bme.values["gasResistance"]=125.5;bme.environmentReceived=true;bme.completed=1;

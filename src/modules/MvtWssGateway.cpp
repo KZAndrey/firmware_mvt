@@ -247,28 +247,33 @@ void deviceMetrics(cJSON *n, const meshtastic_DeviceMetrics &m) {
     if (m.has_channel_utilization) setNumber(n, "channelUtilization", m.channel_utilization);
     if (m.has_air_util_tx) setNumber(n, "airUtilTx", m.air_util_tx);
 }
-void sampleMetric(cJSON *node, const char *field, const char *timeField, double value, uint64_t stamp) {
+void sampleMetric(cJSON *node, const char *field, const char *timeField, double value, uint64_t stamp, uint64_t received) {
     if (!std::isfinite(value) || (stamp && number(node, timeField) > double(stamp))) return;
     setNumber(node, field, value);
     setNumber(node, timeField, double(stamp));
+    if (!stamp && received) {
+        char receiptField[32];
+        snprintf(receiptField, sizeof(receiptField), "%sRxMs", field);
+        setNumber(node, receiptField, double(received));
+    }
 }
 uint64_t sampleTime(uint32_t seconds, uint64_t now) {
     uint64_t ms = uint64_t(seconds) * 1000;
     return seconds >= 1577836800 && (!now || ms <= now + 60000) ? ms : 0;
 }
-void environmentMetrics(cJSON *n, const meshtastic_EnvironmentMetrics &m, uint64_t stamp) {
-    if (m.has_temperature) sampleMetric(n, "temp", "tempAtMs", m.temperature, stamp);
-    if (m.has_relative_humidity) sampleMetric(n, "humidity", "humidityAtMs", m.relative_humidity, stamp);
-    if (m.has_barometric_pressure) sampleMetric(n, "pressure", "pressureAtMs", m.barometric_pressure, stamp);
-    if (m.has_iaq) sampleMetric(n, "iaq", "iaqAtMs", m.iaq, stamp);
-    if (m.has_gas_resistance) sampleMetric(n, "gasResistance", "gasResistanceAtMs", m.gas_resistance, stamp);
+void environmentMetrics(cJSON *n, const meshtastic_EnvironmentMetrics &m, uint64_t stamp, uint64_t received) {
+    if (m.has_temperature) sampleMetric(n, "temp", "tempAtMs", m.temperature, stamp, received);
+    if (m.has_relative_humidity) sampleMetric(n, "humidity", "humidityAtMs", m.relative_humidity, stamp, received);
+    if (m.has_barometric_pressure) sampleMetric(n, "pressure", "pressureAtMs", m.barometric_pressure, stamp, received);
+    if (m.has_iaq) sampleMetric(n, "iaq", "iaqAtMs", m.iaq, stamp, received);
+    if (m.has_gas_resistance) sampleMetric(n, "gasResistance", "gasResistanceAtMs", m.gas_resistance, stamp, received);
 }
-void airMetrics(cJSON *n, const meshtastic_AirQualityMetrics &m, uint64_t stamp) {
+void airMetrics(cJSON *n, const meshtastic_AirQualityMetrics &m, uint64_t stamp, uint64_t received) {
     if (m.has_pm_humidity || m.has_co2_humidity)
-        sampleMetric(n, "humidity", "humidityAtMs", m.has_pm_humidity ? m.pm_humidity : m.co2_humidity, stamp);
-    if (m.has_co2) sampleMetric(n, "co2", "co2AtMs", m.co2, stamp);
+        sampleMetric(n, "humidity", "humidityAtMs", m.has_pm_humidity ? m.pm_humidity : m.co2_humidity, stamp, received);
+    if (m.has_co2) sampleMetric(n, "co2", "co2AtMs", m.co2, stamp, received);
     if (m.has_pm25_standard || m.has_pm25_environmental)
-        sampleMetric(n, "pm25", "pm25AtMs", m.has_pm25_standard ? m.pm25_standard : m.pm25_environmental, stamp);
+        sampleMetric(n, "pm25", "pm25AtMs", m.has_pm25_standard ? m.pm25_standard : m.pm25_environmental, stamp, received);
 }
 const char *regionName(int value) {
     switch (value) {
@@ -954,11 +959,23 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
     meshtastic_Telemetry telemetry = meshtastic_Telemetry_init_default;
     bool hasTelemetry = mp.decoded.portnum == meshtastic_PortNum_TELEMETRY_APP &&
         decodeProto(mp, &meshtastic_Telemetry_msg, &telemetry);
+    if (hasTelemetry && !mp.decoded.want_response && telemetry.which_variant == meshtastic_Telemetry_environment_metrics_tag) {
+        const auto &env = telemetry.variant.environment_metrics;
+        if ((env.has_iaq && env.iaq <= 500) || (env.has_gas_resistance && env.gas_resistance >= 0 && env.gas_resistance <= 1000000)) {
+            const uint32_t now = millis();
+            expireAirEnvironment(now);
+            const auto entry = std::find_if(recentAirEnvironment.begin(), recentAirEnvironment.end(),
+                [from](const std::pair<uint32_t, uint32_t> &item) { return item.first == from; });
+            if (entry != recentAirEnvironment.end()) recentAirEnvironment.erase(entry);
+            if (recentAirEnvironment.size() >= MAX_NODES) recentAirEnvironment.pop_front();
+            recentAirEnvironment.emplace_back(from, now);
+        }
+    }
     if(mp.decoded.portnum==meshtastic_PortNum_ROUTING_APP && mp.to==nodeDB->getNodeNum() && !mp.decoded.want_response) {
         meshtastic_Routing routing=meshtastic_Routing_init_default;
         if(decodeProto(mp,&meshtastic_Routing_msg,&routing) && routing.which_variant==meshtastic_Routing_error_reason_tag && routing.error_reason!=meshtastic_Routing_Error_NONE) {
             for(auto it=airPolls.begin();it!=airPolls.end();) {
-                if(from==it->target)for(unsigned i=0;i<it->sent;++i)if(request==it->ids[i])it->completed|=1U<<i;
+                if(from==it->target)for(unsigned i=it->first;i<it->sent;++i)if(request==it->ids[i])it->completed|=1U<<i;
                 if(it->completed==3){airResult(*it,true,it->values.empty()?"AIR_SENSOR_NO_DATA":"AIR_SENSOR_PARTIAL");it=airPolls.erase(it);}else ++it;
             }
         }
@@ -968,7 +985,7 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
             const bool env=telemetry.which_variant==meshtastic_Telemetry_environment_metrics_tag;
             const bool air=telemetry.which_variant==meshtastic_Telemetry_air_quality_metrics_tag;
             const unsigned index=air?1:0;
-            if (from!=it->target || (!env&&!air) || it->sent<=index || (!request&&std::count_if(airPolls.begin(),airPolls.end(),[from,index](const AirPoll &p){return p.target==from&&p.sent>index;})>1) || (request&&request!=it->ids[index])) { ++it;continue; }
+            if (from!=it->target || (!env&&!air) || index<it->first || it->sent<=index || (!request&&std::count_if(airPolls.begin(),airPolls.end(),[from,index](const AirPoll &p){return p.target==from&&index>=p.first&&p.sent>index;})>1) || (request&&request!=it->ids[index])) { ++it;continue; }
             if(env){
                 it->environmentReceived=true;
                 const auto &m=telemetry.variant.environment_metrics;
@@ -1059,9 +1076,9 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
     if (local && hasTelemetry && !mp.decoded.want_response) {
         auto n = json(nodeDocument(from));
         if (telemetry.which_variant == meshtastic_Telemetry_environment_metrics_tag)
-            environmentMetrics(n.get(), telemetry.variant.environment_metrics, sampleTime(telemetry.time, nowMs()));
+            environmentMetrics(n.get(), telemetry.variant.environment_metrics, sampleTime(telemetry.time, nowMs()), nowMs());
         if (telemetry.which_variant == meshtastic_Telemetry_air_quality_metrics_tag)
-            airMetrics(n.get(), telemetry.variant.air_quality_metrics, sampleTime(telemetry.time, nowMs()));
+            airMetrics(n.get(), telemetry.variant.air_quality_metrics, sampleTime(telemetry.time, nowMs()), nowMs());
         cacheNode(key(from),n.get());
         if (authenticated) sendHeartbeat();
     }
@@ -1150,8 +1167,8 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
         }
     } else if (hasTelemetry) {
         if (telemetry.which_variant == meshtastic_Telemetry_device_metrics_tag) deviceMetrics(n.get(), telemetry.variant.device_metrics);
-        if (telemetry.which_variant == meshtastic_Telemetry_environment_metrics_tag) environmentMetrics(n.get(), telemetry.variant.environment_metrics, sampleTime(telemetry.time, nowMs()));
-        if (telemetry.which_variant == meshtastic_Telemetry_air_quality_metrics_tag) airMetrics(n.get(), telemetry.variant.air_quality_metrics, sampleTime(telemetry.time, nowMs()));
+        if (telemetry.which_variant == meshtastic_Telemetry_environment_metrics_tag) environmentMetrics(n.get(), telemetry.variant.environment_metrics, sampleTime(telemetry.time, nowMs()), nowMs());
+        if (telemetry.which_variant == meshtastic_Telemetry_air_quality_metrics_tag) airMetrics(n.get(), telemetry.variant.air_quality_metrics, sampleTime(telemetry.time, nowMs()), nowMs());
         if (telemetry.which_variant == meshtastic_Telemetry_health_metrics_tag && telemetry.variant.health_metrics.has_heart_bpm)
             setNumber(n.get(), "heartRate", telemetry.variant.health_metrics.heart_bpm);
         publishNode(n.release());
@@ -1419,11 +1436,17 @@ void MvtWssGateway::handleIncomingDocument(cJSON *document) {
     if (type == "CMD_POLL_AIR") {
         if (!identifier(j.get(),"targetNodeId",target)||target<=1||target==NODENUM_BROADCAST||jsonBool(j.get(),"isVirtual"))return;
         retireReportedPolls(target);
-        if(airPolls.size()+polls.size()+std::count_if(pending.begin(),pending.end(),[](const Pending &p){return p.kind!="latechat";})>=MAX_PENDING||std::any_of(airPolls.begin(),airPolls.end(),[this,target](const AirPoll &p){return p.target==target&&uint32_t(millis()-p.started)<std::min(45000U,2*diagnosticStep(p.target));})||std::any_of(polls.begin(),polls.end(),[this,target](const Poll &p){return p.command.target==target&&uint32_t(millis()-p.command.started)<std::min(45000U,p.count*diagnosticStep(p.command.target));})||std::any_of(pending.begin(),pending.end(),[this,target](const Pending &p){return p.target==target&&p.kind!="chat"&&p.kind!="latechat"&&uint32_t(millis()-p.started)<diagnosticStep(p.target);})){
+        if(airPolls.size()+polls.size()+std::count_if(pending.begin(),pending.end(),[](const Pending &p){return p.kind!="latechat";})>=MAX_PENDING||std::any_of(airPolls.begin(),airPolls.end(),[this,target](const AirPoll &p){return p.target==target&&uint32_t(millis()-p.started)<std::min(45000U,p.requestCount()*diagnosticStep(p.target));})||std::any_of(polls.begin(),polls.end(),[this,target](const Poll &p){return p.command.target==target&&uint32_t(millis()-p.command.started)<std::min(45000U,p.count*diagnosticStep(p.command.target));})||std::any_of(pending.begin(),pending.end(),[this,target](const Pending &p){return p.target==target&&p.kind!="chat"&&p.kind!="latechat"&&uint32_t(millis()-p.started)<diagnosticStep(p.target);})){
             commandThrottled(target,str(j.get(),"nodeKey",key(target).c_str()),type);return;
         }
         AirPoll poll;poll.target=target;poll.nodeKey=str(j.get(),"nodeKey",key(target).c_str());poll.started=millis();poll.nextAt=millis();
-        poll.spacing=diagnosticStep(target);poll.timeout=diagnosticTimeout(target,2);
+        expireAirEnvironment(poll.started);
+        if (std::any_of(recentAirEnvironment.begin(), recentAirEnvironment.end(),
+                [target](const std::pair<uint32_t, uint32_t> &item) { return item.first == target; })) {
+            poll.first = poll.sent = 1;
+            poll.completed = 1;
+        }
+        poll.spacing=diagnosticStep(target);poll.timeout=diagnosticTimeout(target,poll.requestCount());
         airPolls.push_back(poll);advanceAirPolls();sendDiagnosticStates();return;
     }
     if (type == "CMD_PING_NODE" || type == "CMD_POLL_ENV" || type == "CMD_TRACEROUTE") {
@@ -1433,7 +1456,7 @@ void MvtWssGateway::handleIncomingDocument(cJSON *document) {
         std::string kind = type == "CMD_TRACEROUTE" ? "trace" : type == "CMD_POLL_ENV" ? "env" : "ping";
         retireReportedPolls(target);
         const size_t active = std::count_if(pending.begin(), pending.end(), [](const Pending &p) { return p.kind != "latechat"; });
-        if (active + polls.size() + airPolls.size() >= MAX_PENDING || std::any_of(airPolls.begin(),airPolls.end(),[this,target](const AirPoll &p){return p.target==target&&uint32_t(millis()-p.started)<std::min(45000U,2*diagnosticStep(p.target));}) || std::any_of(polls.begin(), polls.end(), [this,target](const Poll &p) { return p.command.target == target&&uint32_t(millis()-p.command.started)<std::min(45000U,p.count*diagnosticStep(p.command.target)); }) || std::any_of(pending.begin(), pending.end(), [this,target](const Pending &p) {
+        if (active + polls.size() + airPolls.size() >= MAX_PENDING || std::any_of(airPolls.begin(),airPolls.end(),[this,target](const AirPoll &p){return p.target==target&&uint32_t(millis()-p.started)<std::min(45000U,p.requestCount()*diagnosticStep(p.target));}) || std::any_of(polls.begin(), polls.end(), [this,target](const Poll &p) { return p.command.target == target&&uint32_t(millis()-p.command.started)<std::min(45000U,p.count*diagnosticStep(p.command.target)); }) || std::any_of(pending.begin(), pending.end(), [this,target](const Pending &p) {
             return p.target == target && p.kind != "chat" && p.kind != "latechat"&&uint32_t(millis()-p.started)<diagnosticStep(p.target);
         })) {
             commandThrottled(target,nodeKey,type);return;
@@ -1517,8 +1540,8 @@ void MvtWssGateway::sendDiagnosticStates() {
         diagnosticState(p.target,p.nodeKey,p.id?"waiting":"queued",p.id?remaining(p.started,p.timeout):queued,true,remaining(p.started,diagnosticStep(p.target)),p.kind=="trace"?"CMD_TRACEROUTE":"CMD_POLL_ENV");
     for(const auto &p:polls)diagnosticState(p.command.target,p.command.nodeKey,p.replies?"partial":p.sent?"waiting":"queued",
         p.sent?remaining(p.command.started,p.command.timeout):queued,!p.replies,remaining(p.command.started,std::min(45000U,p.count*diagnosticStep(p.command.target))),"CMD_PING_NODE");
-    for(const auto &p:airPolls)diagnosticState(p.target,p.nodeKey,p.values.empty()?(p.sent?"waiting":"queued"):"partial",
-        p.sent?remaining(p.started,p.timeout):queued,p.values.empty(),remaining(p.started,std::min(45000U,2*diagnosticStep(p.target))),"CMD_POLL_AIR");
+    for(const auto &p:airPolls)diagnosticState(p.target,p.nodeKey,p.values.empty()?(p.sent>p.first?"waiting":"queued"):"partial",
+        p.sent>p.first?remaining(p.started,p.timeout):queued,p.values.empty(),remaining(p.started,std::min(45000U,p.requestCount()*diagnosticStep(p.target))),"CMD_POLL_AIR");
 }
 void MvtWssGateway::retireReportedPolls(uint32_t target) {
     for(auto it=polls.begin();it!=polls.end();) {
@@ -1546,7 +1569,7 @@ void MvtWssGateway::commandThrottled(uint32_t target,const std::string &nodeKey,
     }
     for(const auto &p:airPolls) {
         if(!p.values.empty()&&p.sent<2)wait(p.target,millis(),int32_t(p.nextAt-millis())>0?p.nextAt-millis():1);
-        else wait(p.target,p.sent?p.started:millis(),p.sent?p.timeout:diagnosticStep(p.target));
+        else wait(p.target,p.sent>p.first?p.started:millis(),p.sent>p.first?p.timeout:diagnosticStep(p.target));
     }
     auto e=event("COMMAND_THROTTLED");cJSON_AddNumberToObject(e,"targetNodeId",target);
     cJSON_AddStringToObject(e,"nodeKey",nodeKey.c_str());cJSON_AddStringToObject(e,"command",command.c_str());
@@ -1556,12 +1579,17 @@ void MvtWssGateway::commandThrottled(uint32_t target,const std::string &nodeKey,
 }
 void MvtWssGateway::airResult(const AirPoll &p,bool final,const char *code){
     auto e=event("AIR_SENSOR_RESULT");cJSON_AddNumberToObject(e,"targetNodeId",p.target);cJSON_AddStringToObject(e,"targetNodeHex",hex(p.target).c_str());cJSON_AddStringToObject(e,"nodeKey",p.nodeKey.c_str());
-    cJSON_AddBoolToObject(e,"success",!p.values.empty());cJSON_AddBoolToObject(e,"final",final);cJSON_AddBoolToObject(e,"partial",!(p.environmentReceived&&p.airReceived));
+    cJSON_AddBoolToObject(e,"success",!p.values.empty());cJSON_AddBoolToObject(e,"final",final);cJSON_AddBoolToObject(e,"partial",!((p.first || p.environmentReceived) && p.airReceived));
     cJSON_AddBoolToObject(e,"environmentReceived",p.environmentReceived);cJSON_AddBoolToObject(e,"airReceived",p.airReceived);cJSON_AddNumberToObject(e,"rttMs",uint32_t(millis()-p.started));
     for(const auto &v:p.values)cJSON_AddNumberToObject(e,v.first.c_str(),v.second);
     if(code)cJSON_AddStringToObject(e,"code",code);publish(e);
 }
+void MvtWssGateway::expireAirEnvironment(uint32_t now) {
+    while (!recentAirEnvironment.empty() && uint32_t(now - recentAirEnvironment.front().second) >= 60000U)
+        recentAirEnvironment.pop_front();
+}
 void MvtWssGateway::advanceAirPolls(){
+    expireAirEnvironment(millis());
     for(auto it=airPolls.begin();it!=airPolls.end();){
         if(it->sent==2&&uint32_t(millis()-it->started)>=it->timeout){airResult(*it,true,it->values.empty()?"AIR_SENSOR_NO_RESPONSE":"AIR_SENSOR_PARTIAL");it=airPolls.erase(it);continue;}
         if(moduleConfig.mqtt.enabled&&!authBlocked&&!inputFault&&authenticated&&socketConnected&&nowMs()&&it->sent<2&&int32_t(millis()-it->nextAt)>=0&&diagnosticSlot()){
@@ -1571,7 +1599,7 @@ void MvtWssGateway::advanceAirPolls(){
             t.which_variant=it->sent==0?meshtastic_Telemetry_environment_metrics_tag:meshtastic_Telemetry_air_quality_metrics_tag;
             p->decoded.want_response=true;p->decoded.portnum=meshtastic_PortNum_TELEMETRY_APP;
             p->decoded.payload.size=pb_encode_to_bytes(p->decoded.payload.bytes,sizeof(p->decoded.payload.bytes),&meshtastic_Telemetry_msg,&t);
-            if(!it->sent)it->started=millis();
+            if(it->sent==it->first)it->started=millis();
             it->ids[it->sent++]=p->id;it->nextAt=millis()+it->spacing;lastDiagnosticDispatch=millis();diagnosticGap=it->spacing;nextDiagnosticAt=it->nextAt;
             it->timeout=uint32_t(millis()-it->started)+(2-it->sent)*it->spacing+diagnosticReply(it->target);
             if(!transmit(p)){airResult(*it,true,"AIR_SENSOR_SEND_FAILED");it=airPolls.erase(it);continue;}
@@ -1636,7 +1664,7 @@ int32_t MvtWssGateway::runOnce() {
         networkRecovery.clear();
         ++configurationEpoch;
         disconnectWs(); authBlocked = false; displayError = nullptr; retryDelayMs = 15000;
-        outgoing.clear(); pending.clear(); polls.clear(); airPolls.clear(); completedCommands.clear();
+        outgoing.clear(); pending.clear(); polls.clear(); airPolls.clear(); recentAirEnvironment.clear(); completedCommands.clear();
         configuredRoom = room; configuredKey = secret; configuredAddress = addr;
     }
     std::string failed; uint32_t failedEpoch;

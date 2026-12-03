@@ -63,13 +63,16 @@ private:
     };
     struct AirPoll {
         uint32_t target=0, started=0, nextAt=0, spacing=3000, timeout=0, ids[2]={};
-        uint8_t sent=0, completed=0;
+        uint8_t sent=0, completed=0, first=0;
+        uint8_t requestCount() const { return 2-first; }
         bool environmentReceived=false, airReceived=false;
         std::string nodeKey;
         std::map<std::string,double> values;
     };
     std::set<uint32_t> pkiConflicts;
     std::deque<AirPoll> airPolls;
+    std::deque<std::pair<uint32_t,uint32_t>> recentAirEnvironment; // radio ID and receipt tick
+    void expireAirEnvironment(uint32_t now);
     uint32_t diagnosticStep(uint32_t) const;
     uint32_t diagnosticReply(uint32_t) const;
     uint32_t diagnosticTimeout(uint32_t = 0, unsigned = 1, bool = false) const;

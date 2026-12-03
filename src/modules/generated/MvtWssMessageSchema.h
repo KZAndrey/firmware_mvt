@@ -1,4 +1,4 @@
-// Generated; do not edit. Source SHA-256: 1d0666a3b638f9d043a37394a3becda744d8b88670f98326a62d6ee62b546c87
+// Generated; do not edit. Source SHA-256: 90e1489471914a817d293ec7575627f92fd333ee5a8c5351de26ea8a0769b3d1
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -108,6 +108,13 @@ static const Field fields_Node[] = {
     {"gasResistanceAtMs",45,4,0,false,true},
     {"pm25AtMs",46,4,0,false,true},
     {"co2AtMs",47,4,0,false,true},
+    {"tempRxMs",48,4,0,false,true},
+    {"humidityRxMs",49,4,0,false,true},
+    {"pressureRxMs",50,4,0,false,true},
+    {"iaqRxMs",51,4,0,false,true},
+    {"gasResistanceRxMs",52,4,0,false,true},
+    {"pm25RxMs",53,4,0,false,true},
+    {"co2RxMs",54,4,0,false,true},
     {"boardModelId",40,13,0,false,false},
     {"clearedFields",39,13,0,true,false},
 };
@@ -345,7 +352,7 @@ static const Message messages[] = {
     {fields_Error,2},
     {fields_Diagnostic,17},
     {fields_BootDiagnostic,7},
-    {fields_Node,47},
+    {fields_Node,54},
     {fields_GatewayInfo,17},
     {fields_NodeUpdate,3},
     {fields_BatchUpdate,2},
