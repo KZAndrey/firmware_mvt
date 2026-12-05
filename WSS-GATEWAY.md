@@ -4,6 +4,21 @@ This branch stays on the existing `custom-2.7.15` base. Neither Meshtastic nor
 ESP32 SDK dependencies are upgraded. The gateway uses `AUTH_GATEWAY`, not
 MQTT, to communicate with MVT_Relay.
 
+### Primary channel key in the room
+
+Heltec V3 firmware 2.7.15.05.12 adds **Primary channel key · WSS** in LoRa Radio Status.
+The room owner can read the gateway's saved LoRa key and reveal it on demand. To
+replace it, enter a 16- or 32-byte Base64 key, or choose the public Meshtastic
+default (`AQ==`). Confirm the change, then save. Other radios on the primary
+channel need the same key for channel messages. Secondary channels that inherit
+their primary key follow the primary key automatically.
+
+The gateway checks the saved channel slot and previous key before writing. A
+change made by another configurator prompts a fresh read. If confirmation is
+lost, read the gateway again. The room sends key results only to the owner who
+requested them. The separate **Private messages · Public keys** section handles
+recipient identity. Existing firmware can still be configured over USB.
+
 ## Build and configure
 
 ```powershell

@@ -43,6 +43,7 @@ private:
 #endif
     bool equipmentKeyTag(uint8_t channel, char (&tag)[65]);
     void configureEquipmentChannel(const cJSON *command);
+    void primaryChannelKey(const cJSON *command);
     void equipmentTransmit(const cJSON *command);
     void sendEquipmentEvent(cJSON *event);
     std::deque<std::string> equipmentEvents;

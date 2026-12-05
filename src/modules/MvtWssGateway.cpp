@@ -472,7 +472,7 @@ bool MvtWssGateway::sendDocument(cJSON *p) {
     if(!size)return false;
     // Chat remains in outgoing until Relay acknowledges it. Do not also replay
     // the transport copy, which would create an unbounded duplicate chain.
-    const bool replay = !priority && strcmp(type,"GPIO_SETUP_RESULT") && strcmp(type,"EQUIPMENT_RADIO") && strcmp(type,"CHAT_MESSAGE") && strcmp(type,"NODE_UPDATE") && strcmp(type,"NODE_RADIO_ACTIVITY") && !cJSON_IsTrue(get(p, "snapshot"));
+    const bool replay = !priority && strcmp(type,"PRIMARY_KEY_RESULT") && strcmp(type,"GPIO_SETUP_RESULT") && strcmp(type,"EQUIPMENT_RADIO") && strcmp(type,"CHAT_MESSAGE") && strcmp(type,"NODE_UPDATE") && strcmp(type,"NODE_RADIO_ACTIVITY") && !cJSON_IsTrue(get(p, "snapshot"));
     if(!transport.sendOwned(reinterpret_cast<char *>(bytes.get()),size,free,priority,replay))return false;
     bytes.release();
     return true;
@@ -830,6 +830,68 @@ void MvtWssGateway::sendEquipmentEvent(cJSON *message) {
     }
 }
 
+static bool saveWssChannel(meshtastic_ChannelFile &staged, unsigned slot) {
+    std::unique_ptr<uint8_t[]> data(new(std::nothrow) uint8_t[meshtastic_ChannelFile_size]);
+    if (!data) return false;
+    auto stream = pb_ostream_from_buffer(data.get(),meshtastic_ChannelFile_size);
+    if (!pb_encode(&stream,&meshtastic_ChannelFile_msg,&staged)) return false;
+    SafeFile file(channelFileName,true);
+    if (file.write(data.get(),stream.bytes_written)!=stream.bytes_written || !file.close()) return false;
+    channels.setChannel(staged.channels[slot]);
+    channels.onConfigChanged();
+    return true;
+}
+
+void MvtWssGateway::primaryChannelKey(const cJSON *cmd) {
+    const char *request = str(cmd,"requestId");
+    uint32_t target = 0;
+    if (strlen(request)!=36 || !identifier(cmd,"nodeId",target) || target!=nodeDB->getNodeNum()) return;
+    auto result = json(event("PRIMARY_KEY_RESULT"));
+    if (!result) return;
+    setString(result.get(),"requestId",request);
+    const unsigned slot = channels.getPrimaryIndex();
+    auto execute = [&]() -> const char * {
+        if (config.security.is_managed || owner.is_licensed || mvtOtaUpdater.active()) return "LOCKED";
+        if (slot>=channelFile.channels_count || channelFile.channels[slot].index!=int(slot) ||
+            channelFile.channels[slot].role!=meshtastic_Channel_Role_PRIMARY ||
+            !channelFile.channels[slot].has_settings) return "UNAVAILABLE";
+        const auto &current = channelFile.channels[slot].settings.psk;
+        const char *action = str(cmd,"action");
+        if (!strcmp(action,"write")) {
+            uint32_t expectedSlot = 0;
+            uint8_t expected[32], replacement[32];
+            size_t n = 0, size = 0;
+            auto decode = [&](const char *field,uint8_t *data,size_t &length) {
+                const auto *item = get(cmd,field);
+                if (!cJSON_IsString(item)) return false;
+                auto *encoded = reinterpret_cast<const uint8_t *>(item->valuestring);
+                return !mbedtls_base64_decode(data,32,&length,encoded,strlen(item->valuestring));
+            };
+            if (!identifier(cmd,"slot",expectedSlot) || slot!=expectedSlot ||
+                !decode("expected",expected,n) || n!=current.size || memcmp(expected,current.bytes,n)) return "CHANGED";
+            if (!decode("replacement",replacement,size) ||
+                !(size==16 || size==32 || (size==1 && replacement[0]==1))) return "INVALID_KEY";
+            if (size!=current.size || memcmp(current.bytes,replacement,size)) {
+                std::unique_ptr<meshtastic_ChannelFile> staged(new(std::nothrow) meshtastic_ChannelFile(channelFile));
+                if (!staged) return "SAVE_FAILED";
+                auto &key = staged->channels[slot].settings.psk;
+                memset(key.bytes,0,sizeof(key.bytes));
+                memcpy(key.bytes,replacement,size);
+                key.size=size;
+                if (!saveWssChannel(*staged,slot)) return "SAVE_FAILED";
+            }
+        } else if (strcmp(action,"read")) return "INVALID_KEY";
+        const auto &saved=channelFile.channels[slot].settings.psk;
+        auto *encoded=MvtWssMessageCodec::byteString(saved.bytes,saved.size,false);
+        if (!encoded) return "UNAVAILABLE";
+        cJSON_AddItemToObject(result.get(),"saved",encoded);
+        setNumber(result.get(),"slot",slot);
+        return "OK";
+    };
+    setString(result.get(),"status",execute());
+    sendDocument(result.get());
+}
+
 void MvtWssGateway::configureEquipmentChannel(const cJSON *cmd) {
     uint32_t target = 0;
     const char *request = str(cmd, "requestId");
@@ -858,14 +920,7 @@ void MvtWssGateway::configureEquipmentChannel(const cJSON *cmd) {
         };
         const char *status = mvtPrepareGpio(*staged,channels.getPrimaryIndex(),raw,size,str(cmd,"expected"),revision,slot,matches,fingerprint);
         if (strcmp(status,"CREATED") && strcmp(status,"UPDATED")) return status;
-        std::unique_ptr<uint8_t[]> data(new(std::nothrow) uint8_t[meshtastic_ChannelFile_size]);
-        if (!data) return "FAILED";
-        auto stream = pb_ostream_from_buffer(data.get(),meshtastic_ChannelFile_size);
-        if (!pb_encode(&stream,&meshtastic_ChannelFile_msg,staged.get())) return "FAILED";
-        SafeFile file(channelFileName,true);
-        if (file.write(data.get(),stream.bytes_written)!=stream.bytes_written || !file.close()) return "SAVE_FAILED";
-        channels.setChannel(staged->channels[slot]);
-        channels.onConfigChanged();
+        if (!saveWssChannel(*staged,slot)) return "SAVE_FAILED";
         return status;
     };
     const char *status = apply();
@@ -1197,7 +1252,7 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
 void MvtWssGateway::handleIncomingCommand(const uint8_t *data,size_t size) {
     MvtWssWire::View view;
     if(!MvtWssWire::decode(data,size,view)){inputFault=true;return;}
-    const bool allowed=view.kind==2||view.kind==3||view.kind==5||view.kind==11||(view.kind>=22&&view.kind<=34)||view.kind==36||view.kind==38;
+    const bool allowed=view.kind==2||view.kind==3||view.kind==5||view.kind==11||(view.kind>=22&&view.kind<=34)||view.kind==36||view.kind==38||view.kind==40;
     if(!allowed){inputFault=true;return;}
     if(view.kind==24){
         if(!authenticated||authBlocked)return;
@@ -1254,6 +1309,7 @@ void MvtWssGateway::handleIncomingDocument(cJSON *document) {
     }
     if (!authenticated || authBlocked) return;
     if(type=="CMD_GPIO_SETUP") { configureEquipmentChannel(j.get()); return; }
+    if(type=="CMD_PRIMARY_KEY") { primaryChannelKey(j.get()); return; }
     if(type=="CMD_EQUIPMENT_RADIO") { equipmentTransmit(j.get()); return; }
     if(type=="CHAT_STATUS_UPDATE") {
         uint32_t id=0;

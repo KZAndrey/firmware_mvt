@@ -50,7 +50,9 @@ typedef enum _movetain_direct_v1_Kind {
     movetain_direct_v1_Kind_CMD_EQUIPMENT_RADIO = 36,
     movetain_direct_v1_Kind_EQUIPMENT_RADIO = 37,
     movetain_direct_v1_Kind_CMD_GPIO_SETUP = 38,
-    movetain_direct_v1_Kind_GPIO_SETUP_RESULT = 39
+    movetain_direct_v1_Kind_GPIO_SETUP_RESULT = 39,
+    movetain_direct_v1_Kind_CMD_PRIMARY_KEY = 40,
+    movetain_direct_v1_Kind_PRIMARY_KEY_RESULT = 41
 } movetain_direct_v1_Kind;
 
 /* Struct definitions */
@@ -84,6 +86,7 @@ typedef struct _movetain_direct_v1_AuthGateway {
     pb_callback_t firmwareVersion;
     bool equipmentRadio;
     bool gpioSetup;
+    bool primaryKeyControl;
 } movetain_direct_v1_AuthGateway;
 
 typedef struct _movetain_direct_v1_AuthGatewaySuccess {
@@ -346,6 +349,22 @@ typedef struct _movetain_direct_v1_GpioSetupResult {
     pb_callback_t revision;
 } movetain_direct_v1_GpioSetupResult;
 
+typedef struct _movetain_direct_v1_PrimaryKeyCommand {
+    pb_callback_t requestId;
+    uint32_t nodeId;
+    pb_callback_t action;
+    uint32_t slot;
+    pb_callback_t expected;
+    pb_callback_t replacement;
+} movetain_direct_v1_PrimaryKeyCommand;
+
+typedef struct _movetain_direct_v1_PrimaryKeyResult {
+    pb_callback_t requestId;
+    pb_callback_t status;
+    uint32_t slot;
+    pb_callback_t saved;
+} movetain_direct_v1_PrimaryKeyResult;
+
 typedef struct _movetain_direct_v1_EquipmentRadio {
     uint32_t id;
     uint32_t from;
@@ -524,10 +543,12 @@ extern "C" {
 
 /* Helper constants for enums */
 #define _movetain_direct_v1_Kind_MIN movetain_direct_v1_Kind_INVALID
-#define _movetain_direct_v1_Kind_MAX movetain_direct_v1_Kind_GPIO_SETUP_RESULT
-#define _movetain_direct_v1_Kind_ARRAYSIZE ((movetain_direct_v1_Kind)(movetain_direct_v1_Kind_GPIO_SETUP_RESULT+1))
+#define _movetain_direct_v1_Kind_MAX movetain_direct_v1_Kind_PRIMARY_KEY_RESULT
+#define _movetain_direct_v1_Kind_ARRAYSIZE ((movetain_direct_v1_Kind)(movetain_direct_v1_Kind_PRIMARY_KEY_RESULT+1))
 
 #define movetain_direct_v1_Envelope_kind_ENUMTYPE movetain_direct_v1_Kind
+
+
 
 
 
@@ -571,7 +592,7 @@ extern "C" {
 #define movetain_direct_v1_Heartbeat_init_default {0}
 #define movetain_direct_v1_HeartbeatAck_init_default {0}
 #define movetain_direct_v1_FirmwareChunk_init_default {{{NULL}, NULL}, 0, {{NULL}, NULL}, 0, {{NULL}, NULL}}
-#define movetain_direct_v1_AuthGateway_init_default {{{NULL}, NULL}, {{NULL}, NULL}, 0, {{NULL}, NULL}, {{NULL}, NULL}, 0, 0}
+#define movetain_direct_v1_AuthGateway_init_default {{{NULL}, NULL}, {{NULL}, NULL}, 0, {{NULL}, NULL}, {{NULL}, NULL}, 0, 0, 0}
 #define movetain_direct_v1_AuthGatewaySuccess_init_default {0}
 #define movetain_direct_v1_Error_init_default    {{{NULL}, NULL}, {{NULL}, NULL}}
 #define movetain_direct_v1_Diagnostic_init_default {0, 0, 0, {{NULL}, NULL}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, false, 0, false, 0}
@@ -590,6 +611,8 @@ extern "C" {
 #define movetain_direct_v1_RadioKeyCommand_init_default {{{NULL}, NULL}, 0, 0, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, 0}
 #define movetain_direct_v1_GpioSetup_init_default {{{NULL}, NULL}, 0, {{NULL}, NULL}, {{NULL}, NULL}}
 #define movetain_direct_v1_GpioSetupResult_init_default {{{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}}
+#define movetain_direct_v1_PrimaryKeyCommand_init_default {{{NULL}, NULL}, 0, {{NULL}, NULL}, 0, {{NULL}, NULL}, {{NULL}, NULL}}
+#define movetain_direct_v1_PrimaryKeyResult_init_default {{{NULL}, NULL}, {{NULL}, NULL}, 0, {{NULL}, NULL}}
 #define movetain_direct_v1_EquipmentRadio_init_default {0, 0, 0, 0, {{NULL}, NULL}, 0, 0, 0, {{NULL}, NULL}, {{NULL}, NULL}}
 #define movetain_direct_v1_RadioKeyResult_init_default {{{NULL}, NULL}, 0, 0, 0, {{NULL}, NULL}, {{NULL}, NULL}}
 #define movetain_direct_v1_RadioCommand_init_default {0, {{NULL}, NULL}, 0}
@@ -608,7 +631,7 @@ extern "C" {
 #define movetain_direct_v1_Heartbeat_init_zero   {0}
 #define movetain_direct_v1_HeartbeatAck_init_zero {0}
 #define movetain_direct_v1_FirmwareChunk_init_zero {{{NULL}, NULL}, 0, {{NULL}, NULL}, 0, {{NULL}, NULL}}
-#define movetain_direct_v1_AuthGateway_init_zero {{{NULL}, NULL}, {{NULL}, NULL}, 0, {{NULL}, NULL}, {{NULL}, NULL}, 0, 0}
+#define movetain_direct_v1_AuthGateway_init_zero {{{NULL}, NULL}, {{NULL}, NULL}, 0, {{NULL}, NULL}, {{NULL}, NULL}, 0, 0, 0}
 #define movetain_direct_v1_AuthGatewaySuccess_init_zero {0}
 #define movetain_direct_v1_Error_init_zero       {{{NULL}, NULL}, {{NULL}, NULL}}
 #define movetain_direct_v1_Diagnostic_init_zero  {0, 0, 0, {{NULL}, NULL}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, false, 0, false, 0}
@@ -627,6 +650,8 @@ extern "C" {
 #define movetain_direct_v1_RadioKeyCommand_init_zero {{{NULL}, NULL}, 0, 0, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, 0}
 #define movetain_direct_v1_GpioSetup_init_zero   {{{NULL}, NULL}, 0, {{NULL}, NULL}, {{NULL}, NULL}}
 #define movetain_direct_v1_GpioSetupResult_init_zero {{{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}}
+#define movetain_direct_v1_PrimaryKeyCommand_init_zero {{{NULL}, NULL}, 0, {{NULL}, NULL}, 0, {{NULL}, NULL}, {{NULL}, NULL}}
+#define movetain_direct_v1_PrimaryKeyResult_init_zero {{{NULL}, NULL}, {{NULL}, NULL}, 0, {{NULL}, NULL}}
 #define movetain_direct_v1_EquipmentRadio_init_zero {0, 0, 0, 0, {{NULL}, NULL}, 0, 0, 0, {{NULL}, NULL}, {{NULL}, NULL}}
 #define movetain_direct_v1_RadioKeyResult_init_zero {{{NULL}, NULL}, 0, 0, 0, {{NULL}, NULL}, {{NULL}, NULL}}
 #define movetain_direct_v1_RadioCommand_init_zero {0, {{NULL}, NULL}, 0}
@@ -660,6 +685,7 @@ extern "C" {
 #define movetain_direct_v1_AuthGateway_firmwareVersion_tag 5
 #define movetain_direct_v1_AuthGateway_equipmentRadio_tag 6
 #define movetain_direct_v1_AuthGateway_gpioSetup_tag 7
+#define movetain_direct_v1_AuthGateway_primaryKeyControl_tag 8
 #define movetain_direct_v1_AuthGatewaySuccess_timestamp_tag 1
 #define movetain_direct_v1_Error_code_tag        1
 #define movetain_direct_v1_Error_message_tag     2
@@ -815,6 +841,16 @@ extern "C" {
 #define movetain_direct_v1_GpioSetupResult_requestId_tag 1
 #define movetain_direct_v1_GpioSetupResult_status_tag 2
 #define movetain_direct_v1_GpioSetupResult_revision_tag 3
+#define movetain_direct_v1_PrimaryKeyCommand_requestId_tag 1
+#define movetain_direct_v1_PrimaryKeyCommand_nodeId_tag 2
+#define movetain_direct_v1_PrimaryKeyCommand_action_tag 3
+#define movetain_direct_v1_PrimaryKeyCommand_slot_tag 4
+#define movetain_direct_v1_PrimaryKeyCommand_expected_tag 5
+#define movetain_direct_v1_PrimaryKeyCommand_replacement_tag 6
+#define movetain_direct_v1_PrimaryKeyResult_requestId_tag 1
+#define movetain_direct_v1_PrimaryKeyResult_status_tag 2
+#define movetain_direct_v1_PrimaryKeyResult_slot_tag 3
+#define movetain_direct_v1_PrimaryKeyResult_saved_tag 4
 #define movetain_direct_v1_EquipmentRadio_id_tag 1
 #define movetain_direct_v1_EquipmentRadio_from_tag 2
 #define movetain_direct_v1_EquipmentRadio_to_tag 3
@@ -949,7 +985,8 @@ X(a, STATIC,   SINGULAR, FIXED32,  nodeId,            3) \
 X(a, CALLBACK, SINGULAR, STRING,   nodeName,          4) \
 X(a, CALLBACK, SINGULAR, STRING,   firmwareVersion,   5) \
 X(a, STATIC,   SINGULAR, BOOL,     equipmentRadio,    6) \
-X(a, STATIC,   SINGULAR, BOOL,     gpioSetup,         7)
+X(a, STATIC,   SINGULAR, BOOL,     gpioSetup,         7) \
+X(a, STATIC,   SINGULAR, BOOL,     primaryKeyControl,   8)
 #define movetain_direct_v1_AuthGateway_CALLBACK pb_default_field_callback
 #define movetain_direct_v1_AuthGateway_DEFAULT NULL
 
@@ -1189,6 +1226,24 @@ X(a, CALLBACK, SINGULAR, STRING,   revision,          3)
 #define movetain_direct_v1_GpioSetupResult_CALLBACK pb_default_field_callback
 #define movetain_direct_v1_GpioSetupResult_DEFAULT NULL
 
+#define movetain_direct_v1_PrimaryKeyCommand_FIELDLIST(X, a) \
+X(a, CALLBACK, SINGULAR, STRING,   requestId,         1) \
+X(a, STATIC,   SINGULAR, FIXED32,  nodeId,            2) \
+X(a, CALLBACK, SINGULAR, STRING,   action,            3) \
+X(a, STATIC,   SINGULAR, UINT32,   slot,              4) \
+X(a, CALLBACK, SINGULAR, BYTES,    expected,          5) \
+X(a, CALLBACK, SINGULAR, BYTES,    replacement,       6)
+#define movetain_direct_v1_PrimaryKeyCommand_CALLBACK pb_default_field_callback
+#define movetain_direct_v1_PrimaryKeyCommand_DEFAULT NULL
+
+#define movetain_direct_v1_PrimaryKeyResult_FIELDLIST(X, a) \
+X(a, CALLBACK, SINGULAR, STRING,   requestId,         1) \
+X(a, CALLBACK, SINGULAR, STRING,   status,            2) \
+X(a, STATIC,   SINGULAR, UINT32,   slot,              3) \
+X(a, CALLBACK, OPTIONAL, BYTES,    saved,             4)
+#define movetain_direct_v1_PrimaryKeyResult_CALLBACK pb_default_field_callback
+#define movetain_direct_v1_PrimaryKeyResult_DEFAULT NULL
+
 #define movetain_direct_v1_EquipmentRadio_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, FIXED32,  id,                1) \
 X(a, STATIC,   SINGULAR, FIXED32,  from,              2) \
@@ -1372,6 +1427,8 @@ extern const pb_msgdesc_t movetain_direct_v1_ChatStatusUpdate_msg;
 extern const pb_msgdesc_t movetain_direct_v1_RadioKeyCommand_msg;
 extern const pb_msgdesc_t movetain_direct_v1_GpioSetup_msg;
 extern const pb_msgdesc_t movetain_direct_v1_GpioSetupResult_msg;
+extern const pb_msgdesc_t movetain_direct_v1_PrimaryKeyCommand_msg;
+extern const pb_msgdesc_t movetain_direct_v1_PrimaryKeyResult_msg;
 extern const pb_msgdesc_t movetain_direct_v1_EquipmentRadio_msg;
 extern const pb_msgdesc_t movetain_direct_v1_RadioKeyResult_msg;
 extern const pb_msgdesc_t movetain_direct_v1_RadioCommand_msg;
@@ -1411,6 +1468,8 @@ extern const pb_msgdesc_t movetain_direct_v1_CommandThrottled_msg;
 #define movetain_direct_v1_RadioKeyCommand_fields &movetain_direct_v1_RadioKeyCommand_msg
 #define movetain_direct_v1_GpioSetup_fields &movetain_direct_v1_GpioSetup_msg
 #define movetain_direct_v1_GpioSetupResult_fields &movetain_direct_v1_GpioSetupResult_msg
+#define movetain_direct_v1_PrimaryKeyCommand_fields &movetain_direct_v1_PrimaryKeyCommand_msg
+#define movetain_direct_v1_PrimaryKeyResult_fields &movetain_direct_v1_PrimaryKeyResult_msg
 #define movetain_direct_v1_EquipmentRadio_fields &movetain_direct_v1_EquipmentRadio_msg
 #define movetain_direct_v1_RadioKeyResult_fields &movetain_direct_v1_RadioKeyResult_msg
 #define movetain_direct_v1_RadioCommand_fields &movetain_direct_v1_RadioCommand_msg
@@ -1445,6 +1504,8 @@ extern const pb_msgdesc_t movetain_direct_v1_CommandThrottled_msg;
 /* movetain_direct_v1_RadioKeyCommand_size depends on runtime parameters */
 /* movetain_direct_v1_GpioSetup_size depends on runtime parameters */
 /* movetain_direct_v1_GpioSetupResult_size depends on runtime parameters */
+/* movetain_direct_v1_PrimaryKeyCommand_size depends on runtime parameters */
+/* movetain_direct_v1_PrimaryKeyResult_size depends on runtime parameters */
 /* movetain_direct_v1_EquipmentRadio_size depends on runtime parameters */
 /* movetain_direct_v1_RadioKeyResult_size depends on runtime parameters */
 /* movetain_direct_v1_RadioCommand_size depends on runtime parameters */

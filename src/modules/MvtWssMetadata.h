@@ -55,7 +55,7 @@ inline size_t encode(uint8_t *out,size_t capacity,const Info &info){
 }
 inline size_t auth(uint8_t *out,size_t capacity,const char *room,const char *key,uint32_t node,const char *name,const char *version){
     if(!out||capacity<8)return 0;Writer w(out+8,capacity-8);
-    if(!text(w,1,room)||!text(w,2,key)||!fixed(w,3,node)||!text(w,4,name)||!text(w,5,version)||!number(w,6,1)||!number(w,7,1))return 0;
+    if(!text(w,1,room)||!text(w,2,key)||!fixed(w,3,node)||!text(w,4,name)||!text(w,5,version)||!number(w,6,1)||!number(w,7,1)||!number(w,8,1))return 0;
     return MvtWssWire::encode(out,capacity,1,out+8,w.size);
 }
 }

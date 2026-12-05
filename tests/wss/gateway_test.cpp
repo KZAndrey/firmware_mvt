@@ -1253,6 +1253,32 @@ int main(int argc, char **argv) {
         command(secure,"{\"type\":\"CMD_TX_LORA_CHAT\",\"id\":9103,\"recipientId\":2864434397,\"text\":\"verified contact\"}");
         CHECK(radio.sent.back().id==9103 && radio.sent.back().pki_encrypted);
 
+        {
+            const auto before=channelFile;
+            channelFile.channels_count=2;
+            auto &primary=channelFile.channels[0];
+            primary.index=0; primary.has_settings=true; primary.role=meshtastic_Channel_Role_PRIMARY;
+            primary.settings.psk.size=1; primary.settings.psk.bytes[0]=1;
+            const auto other=channelFile.channels[1];
+            const std::string start="{\"type\":\"CMD_PRIMARY_KEY\",\"requestId\":\"00112233-4455-6677-8899-aabbccddeeff\",\"nodeId\":287454020,";
+            auto runKey=[&](const std::string &fields) {
+                command(secure,(start+fields+"}").c_str());
+                return lastEvent(secure,"PRIMARY_KEY_RESULT");
+            };
+            const std::string read="\"action\":\"read\"";
+            const std::string write="\"action\":\"write\",\"slot\":0,\"expected\":\"AQ==\",\"replacement\":\"AgICAgICAgICAgICAgICAg==\"";
+            CHECK(std::string(sget(runKey(read).get(),"saved"))=="AQ==");
+            CHECK(std::string(sget(runKey(write).get(),"status"))=="OK");
+            CHECK(primary.settings.psk.size==16);
+            CHECK(std::string(sget(runKey(write).get(),"status"))=="CHANGED");
+            CHECK(std::string(sget(runKey("\"action\":\"write\",\"slot\":0,\"expected\":\"AgICAgICAgICAgICAgICAg==\",\"replacement\":\"AQ==\"").get(),"status"))=="OK");
+            CHECK(std::string(sget(runKey(read).get(),"saved"))=="AQ==");
+            CHECK(!memcmp(&channelFile.channels[1],&other,sizeof(other)));
+            config.security.is_managed=true;
+            auto locked=runKey(read); CHECK(std::string(sget(locked.get(),"status"))=="LOCKED");
+            CHECK(!cJSON_GetObjectItem(locked.get(),"saved")); config.security.is_managed=false;
+            channelFile=before;
+        }
         command(secure,"{\"type\":\"CMD_RADIO_KEY\",\"requestId\":\"read\",\"action\":\"read\",\"gatewayId\":287454020,\"nodeId\":2864434397}");
         auto keyReply=lastEvent(secure,"RADIO_KEY_RESULT");
         CHECK(cJSON_IsTrue(cJSON_GetObjectItem(keyReply.get(),"ok")));

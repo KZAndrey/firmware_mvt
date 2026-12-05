@@ -75,6 +75,12 @@ PB_BIND(movetain_direct_v1_GpioSetup, movetain_direct_v1_GpioSetup, AUTO)
 PB_BIND(movetain_direct_v1_GpioSetupResult, movetain_direct_v1_GpioSetupResult, AUTO)
 
 
+PB_BIND(movetain_direct_v1_PrimaryKeyCommand, movetain_direct_v1_PrimaryKeyCommand, AUTO)
+
+
+PB_BIND(movetain_direct_v1_PrimaryKeyResult, movetain_direct_v1_PrimaryKeyResult, AUTO)
+
+
 PB_BIND(movetain_direct_v1_EquipmentRadio, movetain_direct_v1_EquipmentRadio, AUTO)
 
 
