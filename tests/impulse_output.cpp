@@ -47,4 +47,18 @@ int main() {
     out.offer(10,25,61007);
     assert(out.apply(10,25,4,Action::On,0,61008,changed)==Phase::Held);
     assert(!out.expire(63000) && out.active());
+    // Both GPIOs receive the same request ID, each with its own handshake.
+    Output blue, red;
+    blue.offer(10, 40, 0);
+    red.offer(10, 41, 0);
+    assert(red.apply(10, 40, 7, Action::Pulse, 2, 0, changed) == Phase::Rejected);
+    assert(blue.apply(10, 40, 7, Action::Pulse, 8, 0, changed) == Phase::Started);
+    assert(red.apply(10, 41, 7, Action::Pulse, 2, 0, changed) == Phase::Started);
+    assert(red.apply(10, 41, 7, Action::Pulse, 2, 1500, changed) == Phase::Started && !changed);
+    assert(red.expire(2000) && !blue.expire(2000) && blue.remainingMs(2000) == 6000);
+    red.offer(10, 42, 2100);
+    assert(red.apply(10, 42, 8, Action::On, 0, 2100, changed) == Phase::Held);
+    blue.offer(10, 43, 2200);
+    assert(blue.apply(10, 43, 9, Action::Off, 0, 2200, changed) == Phase::Stopped);
+    assert(red.active() && !blue.active());
 }

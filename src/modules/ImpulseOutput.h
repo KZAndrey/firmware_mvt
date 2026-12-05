@@ -5,7 +5,7 @@ namespace impulse {
 enum class Action : uint8_t { Probe = 1, Pulse, On, Off, Status };
 enum class Phase : uint8_t { Ready = 1, Started, Done, Held, Stopped, Rejected, Unknown };
 
-// One output per node. The challenge is single-use, sender-bound and expires on
+// Independent state for one configured pin. The challenge is single-use, sender-bound and expires on
 // the node's monotonic clock. Successful duplicates only read the cached result.
 class Output {
   public:

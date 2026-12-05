@@ -44,13 +44,12 @@ bool privateGpio(const meshtastic_Channel &ch) {
 }
 class ImpulseModule : public SinglePortModule, private concurrency::OSThread {
     Output output;
-    const uint32_t setting;
     const uint8_t pin;
     const bool high;
     bool armed;
   public:
-    ImpulseModule() : SinglePortModule("Impulse",meshtastic_PortNum_DETECTION_SENSOR_APP), OSThread("Impulse"),
-        setting(config.device.impulse_output), pin(setting >> 1), high(setting & 1),
+    explicit ImpulseModule(uint32_t setting) : SinglePortModule("Impulse",meshtastic_PortNum_DETECTION_SENSOR_APP), OSThread("Impulse"),
+        pin(setting >> 1), high(setting & 1),
         armed(setting && setting < 64 && available(pin)) {
         if (armed) {
             digitalWrite(pin,!high);
@@ -83,7 +82,7 @@ class ImpulseModule : public SinglePortModule, private concurrency::OSThread {
     }
     ProcessMessage handleReceived(const meshtastic_MeshPacket &mp) override {
         const auto *b=mp.decoded.payload.bytes;
-        if (!armed || mp.decoded.payload.size!=frameSize || memcmp(b,"MIP1",4) || (b[4]&0x80) ||
+        if (!armed || mp.decoded.payload.size!=frameSize || memcmp(b,"MIP1",4) || (b[4]&0x80) || b[5]!=pin ||
             !mp.from || mp.to!=nodeDB->getNodeNum() || mp.pki_encrypted) return ProcessMessage::CONTINUE;
         const auto &ch=channels.getByName(Channels::gpioChannel);
         if (!privateGpio(ch) || mp.channel!=ch.index) return ProcessMessage::CONTINUE;
@@ -94,7 +93,7 @@ class ImpulseModule : public SinglePortModule, private concurrency::OSThread {
         const auto action=Action(b[4]);
         const auto id=get32(b+12), token=get32(b+8), seconds=get32(b+16), now=uint32_t(millis());
         tick(now);
-        if (!id || b[7] || b[5]!=pin || !available(pin)) return ProcessMessage::STOP;
+        if (!id || b[7] || !available(pin)) return ProcessMessage::STOP;
         if (action==Action::Probe && !token && !seconds) {
             uint32_t nonce;
             do { nonce=uint32_t(random()) ^ (uint32_t(random())<<16); } while(!nonce || nonce==output.ticket);
@@ -115,5 +114,13 @@ class ImpulseModule : public SinglePortModule, private concurrency::OSThread {
     }
 };
 }
-void setupImpulseModule() { new ImpulseModule(); }
+void setupImpulseModule() {
+    const uint32_t first = config.device.impulse_output;
+    const uint32_t second = config.device.impulse_output_2;
+    if (first && first < 64)
+        new ImpulseModule(first);
+    // A conflicting or invalid second assignment must never drive the first output.
+    if (second && second < 64 && (first >> 1) != (second >> 1))
+        new ImpulseModule(second);
+}
 #endif

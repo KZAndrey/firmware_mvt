@@ -21,7 +21,8 @@ with tempfile.TemporaryDirectory() as temp:
         raise ValueError("Review MOVETAIN DeviceConfig field 60 against the updated upstream schema")
     schema.write_text(text.replace(anchor, anchor + """
     // MOVETAIN: zero disables Impulse, otherwise pin * 2 + activeHigh.
-    uint32 impulse_output = 60;"""), encoding="utf8")
+    uint32 impulse_output = 60;
+    uint32 impulse_output_2 = 61;"""), encoding="utf8")
     files = sorted(path.relative_to(staged).as_posix() for path in (staged / "meshtastic").glob("*.proto"))
     subprocess.run([str(protoc), "--experimental_allow_proto3_optional",
                     f"--nanopb_out=-S.cpp -v:{output}", "-I.", *files],
