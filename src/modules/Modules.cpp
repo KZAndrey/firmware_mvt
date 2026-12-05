@@ -32,6 +32,9 @@
 #endif
 #if !MESHTASTIC_EXCLUDE_DETECTIONSENSOR
 #include "modules/DetectionSensorModule.h"
+#ifdef MOVETAIN_DETECTION_GPIO_CHANNEL
+void setupImpulseModule();
+#endif
 #endif
 #if !MESHTASTIC_EXCLUDE_NEIGHBORINFO
 #include "modules/NeighborInfoModule.h"
@@ -167,6 +170,9 @@ void setupModules()
 
 #if !MESHTASTIC_EXCLUDE_REMOTEHARDWARE
     new RemoteHardwareModule();
+#endif
+#ifdef MOVETAIN_DETECTION_GPIO_CHANNEL
+    setupImpulseModule();
 #endif
 #if !MESHTASTIC_EXCLUDE_POWERSTRESS
     new PowerStressModule();

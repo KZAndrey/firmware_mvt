@@ -63,3 +63,13 @@ On 2026-11-15, the signed `gpio-v2-clock` release (GPIO_v2, generation 3) was in
 The portal server reported UTC and NTP synchronization enabled. Two live calls through the actual wizard core verified the node clock against server time, including a repeated correction: estimated differences were -0.786 and -0.931 seconds, within the measured uncertainty of about 1.17 seconds. These are whole-second telemetry timestamps, not a claim of subsecond clock accuracy. Historical event timestamps remain unchanged.
 
 Readback correlates the actual protobuf fixed32 request ID. The wizard respects the existing 10-second local telemetry rate limit with an 11-second manual retry cooldown; it does not add an automatic polling or retry loop. Portal commit `8a219b96d074db18f7a70a454623d3fbda76d27a` passed CI run `43638865908` and was confirmed by the production health endpoint. Local unit/browser regressions and the firmware host clock-handler test passed before publication.
+
+## GPIO_v3.5.12 · Impulse
+
+Для Pro Micro с профилем `nrf52_promicro_diy_tcxo` добавлен один независимый выход Impulse. Штатный Remote Hardware по-прежнему обслуживает свои разрешённые пины. На испытательной плате GPIO8 управляет синим LED через Impulse, GPIO24 остаётся выходом Remote Hardware, GPIO20 принадлежит Detection Sensor.
+
+Выберите свободный пин и активный уровень в USB-мастере. В Equipment комнаты MQTT или Direct WSS задайте обычную длительность от `00:00:01` до `12:00:00`. В карточке можно изменить длительность одного запуска. Команда действует на одну ноду в приватном канале `gpio`. После старта отсчёт ведёт сама плата, включая периоды без связи. При перезагрузке прошивка инициализирует выход в неактивном уровне. Ручное ON или OFF отменяет таймер.
+
+Нода подтверждает запуск и завершение с установленным логическим уровнем. Запрос состояния по ID команды возвращает фазу и оставшееся время в миллисекундах. Повтор команды с тем же подтверждённым идентификатором не меняет выход и дедлайн. Наличие физического напряжения на нагрузке требует отдельной обратной связи. При потере ответов портал показывает неопределённое состояние.
+
+Параметр Impulse хранится в поле 60 DeviceConfig. Ноль отключает модуль, остальные значения кодируют номер GPIO и активный уровень. Генератор `bin/regen-protos.py` добавляет поле во временную копию схемы upstream. Тест `tests/impulse_output.cpp` собирается обычным компилятором C++17 и проверяет локальный автомат, включая переход через переполнение millis.
