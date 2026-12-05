@@ -517,6 +517,7 @@ int main(int argc, char **argv) {
             return nget(node, "tempRxMs");
         };
         const auto first = sendObservation();
+        observed.time = 1700000000 - 48 * 86400; // RTC regressed, still a live report.
         testMillis += 10;
         const auto second = sendObservation();
         CHECK(first > 0 && second > first);

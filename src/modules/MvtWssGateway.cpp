@@ -251,7 +251,7 @@ void sampleMetric(cJSON *node, const char *field, const char *timeField, double 
     if (!std::isfinite(value) || (stamp && number(node, timeField) > double(stamp))) return;
     setNumber(node, field, value);
     setNumber(node, timeField, double(stamp));
-    if (!stamp && received) {
+    if (received) {
         char receiptField[32];
         snprintf(receiptField, sizeof(receiptField), "%sRxMs", field);
         setNumber(node, receiptField, double(received));
@@ -259,7 +259,7 @@ void sampleMetric(cJSON *node, const char *field, const char *timeField, double 
 }
 uint64_t sampleTime(uint32_t seconds, uint64_t now) {
     uint64_t ms = uint64_t(seconds) * 1000;
-    return seconds >= 1577836800 && (!now || ms <= now + 60000) ? ms : 0;
+    return seconds >= 1577836800 && (!now || (ms <= now + 60000 && ms + 3600000 >= now)) ? ms : 0;
 }
 void environmentMetrics(cJSON *n, const meshtastic_EnvironmentMetrics &m, uint64_t stamp, uint64_t received) {
     if (m.has_temperature) sampleMetric(n, "temp", "tempAtMs", m.temperature, stamp, received);
