@@ -2,8 +2,38 @@
 #include <cassert>
 #include <initializer_list>
 using namespace impulse;
+static void testResetAndDelayedCommands(uint32_t start) {
+    Output blue, red;
+    bool changed = false;
+    blue.offer(1, 81, start);
+    red.offer(1, 24, start);
+    assert(blue.apply(1, 81, 100, Action::Pulse, 43200, start, changed) == Phase::Started);
+    assert(red.apply(1, 24, 101, Action::Pulse, 1, start, changed) == Phase::Started);
+
+    // New runtime after power loss: the old tickets and timers are gone.
+    blue = Output{};
+    red = Output{};
+    assert(!blue.active() && !red.active());
+    assert(blue.status(1, 81, 100) == Phase::Unknown);
+    assert(blue.apply(1, 81, 100, Action::Pulse, 43200, 1, changed) == Phase::Rejected && !changed);
+    assert(red.apply(1, 24, 101, Action::On, 0, 1, changed) == Phase::Rejected && !changed);
+    assert(!red.expire(1000) && !blue.expire(43200000));
+    blue.offer(1, 82, start);
+    red.offer(2, 25, start);
+    assert(blue.apply(1, 82, 102, Action::Pulse, 2, start + 59999, changed) == Phase::Started);
+    assert(red.apply(2, 25, 103, Action::Pulse, 2, start + 60000, changed) == Phase::Rejected);
+    red.offer(2, 26, start + 60001);
+    assert(red.apply(2, 26, 104, Action::On, 0, start + 60002, changed) == Phase::Held);
+    assert(blue.apply(1, 82, 102, Action::Pulse, 3, start + 60003, changed) == Phase::Rejected);
+    assert(blue.apply(1, 82, 102, Action::Off, 0, start + 60003, changed) == Phase::Rejected);
+    assert(blue.remainingMs(start + 60003) == 1996);
+    assert(blue.expire(start + 61999) && red.active());
+    assert(blue.apply(1, 82, 102, Action::Pulse, 2, start + 62000, changed) == Phase::Done && !changed);
+}
+
 int main() {
     for (uint32_t start : {0u, 0xfffffff0u}) {
+        testResetAndDelayedCommands(start);
         for (uint32_t seconds : {1u, 30u, 43200u}) {
             Output out;
             bool changed=true;
