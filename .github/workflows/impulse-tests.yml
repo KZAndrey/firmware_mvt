@@ -1,0 +1,28 @@
+name: Impulse output tests
+
+on:
+  push:
+    branches: [GPIO_v2]
+    paths:
+      - 'src/modules/Impulse*'
+      - 'tests/impulse_output.cpp'
+      - '.github/workflows/impulse-tests.yml'
+  pull_request:
+    branches: [GPIO_v2]
+    paths:
+      - 'src/modules/Impulse*'
+      - 'tests/impulse_output.cpp'
+      - '.github/workflows/impulse-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  impulse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test output timers and receipts
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all tests/impulse_output.cpp -o /tmp/impulse-tests
+          /tmp/impulse-tests
