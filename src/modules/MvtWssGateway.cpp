@@ -502,6 +502,7 @@ cJSON *MvtWssGateway::gatewayInfo() {
     uint32_t id = nodeDB->getNodeNum();
     cJSON *p = nodeDocument(id);
     if(!p)return nullptr;
+    setNumber(p, "deviceRole", config.device.role);
     setString(p, "nodeName", owner.long_name[0] ? owner.long_name : owner.short_name);
     setString(p, "longName", owner.long_name);
     setString(p, "shortName", owner.short_name);
@@ -558,6 +559,7 @@ void MvtWssGateway::sendGatewayInfo() {
     // are native structures, not JSON trees; only existing node domain data is read.
     if(ESP.getFreeHeap()<8192||ESP.getMaxAllocHeap()<2048)return;
     auto node=json(nodeDocument(nodeDB->getNodeNum()));if(!node)return;
+    setNumber(node.get(), "deviceRole", config.device.role);
     setString(node.get(),"longName",owner.long_name);setString(node.get(),"shortName",owner.short_name);
     setNumber(node.get(),"radioBattery",powerStatus?powerStatus->getBatteryChargePercent():0);
     setNumber(node.get(),"voltage",powerStatus?powerStatus->getBatteryVoltageMv()/1000.0:0);
@@ -587,6 +589,7 @@ cJSON *MvtWssGateway::nodeDocument(uint32_t id, bool mv) {
     if (!p) p = cJSON_CreateObject();
     setString(p, "nodeKey", k.c_str()); setNumber(p, "nodeId", id); setString(p, "nodeHex", hex(id).c_str());
     auto *n = nodeDB->getMeshNode(id);
+    if (n && n->has_user) setNumber(p, "deviceRole", n->user.role);
     if (n && n->has_user && n->user.hw_model) setNumber(p, "boardModelId", n->user.hw_model);
     if (n && !mv) {
         if (n->has_user && n->user.short_name[0]) setString(p, "callsign", n->user.short_name);
@@ -596,6 +599,9 @@ cJSON *MvtWssGateway::nodeDocument(uint32_t id, bool mv) {
         if (n->has_user && n->user.long_name[0]) setString(p, "longName", n->user.long_name);
         if (n->has_user && n->user.short_name[0]) setString(p, "shortName", n->user.short_name);
         if (n->has_position && (n->position.latitude_i || n->position.longitude_i)) {
+            // PositionLite omits precision. Only reuse the cached radius for the same coordinates.
+            if (number(p, "lat", NAN) != n->position.latitude_i / 1e7 || number(p, "lon", NAN) != n->position.longitude_i / 1e7)
+                cJSON_DeleteItemFromObjectCaseSensitive(p, "precisionBits");
             setNumber(p, "lat", n->position.latitude_i / 1e7); setNumber(p, "lon", n->position.longitude_i / 1e7);
             setNumber(p, "alt", n->position.altitude);
         }
@@ -1212,9 +1218,12 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
     } else if (mp.decoded.portnum == meshtastic_PortNum_POSITION_APP) {
         meshtastic_Position p = meshtastic_Position_init_default;
         if (decodeProto(mp, &meshtastic_Position_msg, &p)) {
-            const bool fix = p.has_latitude_i && p.has_longitude_i && (p.latitude_i || p.longitude_i);
+            const bool fix = p.has_latitude_i && p.has_longitude_i && (p.latitude_i || p.longitude_i) &&
+                             p.latitude_i >= -900000000 && p.latitude_i <= 900000000 &&
+                             p.longitude_i >= -1800000000 && p.longitude_i <= 1800000000;
             setBool(n.get(), "gpsFix", fix);
             if (fix) {
+                setNumber(n.get(), "precisionBits", p.precision_bits <= 32 ? p.precision_bits : 0);
                 setNumber(n.get(), "lat", p.latitude_i / 1e7); setNumber(n.get(), "lon", p.longitude_i / 1e7);
                 setNumber(n.get(), "alt", p.altitude); setNumber(n.get(), "lastPositionMs", double(nowMs()));
             }
@@ -1231,6 +1240,7 @@ ProcessMessage MvtWssGateway::handleReceived(const meshtastic_MeshPacket &mp) {
         meshtastic_User u = meshtastic_User_init_default;
         if (decodeProto(mp, &meshtastic_User_msg, &u)) {
             setString(n.get(), "callsign", u.short_name[0] ? u.short_name : hex(from).c_str());
+            setNumber(n.get(), "deviceRole", u.role);
             if (u.hw_model) setNumber(n.get(), "boardModelId", u.hw_model);
             setString(n.get(), "longName", u.long_name); setString(n.get(), "shortName", u.short_name); publishNode(n.release());
         }

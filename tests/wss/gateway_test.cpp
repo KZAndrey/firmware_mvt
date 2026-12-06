@@ -450,7 +450,7 @@ int main(int argc, char **argv) {
     // A delayed position reply remains valid after telemetry has already arrived.
     meshtastic_Position position = meshtastic_Position_init_default;
     position.has_latitude_i = true; position.has_longitude_i = true;
-    position.latitude_i = 499400000; position.longitude_i = 826100000;
+    position.latitude_i = 499400000; position.longitude_i = 826100000; position.precision_bits = 10;
     p = incoming(0xaabbccdd, positionId, meshtastic_PortNum_POSITION_APP);
     p.decoded.payload.size = pb_encode_to_bytes(p.decoded.payload.bytes, sizeof(p.decoded.payload.bytes), &meshtastic_Position_msg, &position);
     g.handleReceived(p); healthyTick(g); CHECK(g.polls.empty());
@@ -459,6 +459,7 @@ int main(int argc, char **argv) {
     CHECK(cJSON_IsTrue(cJSON_GetObjectItem(result.get(), "telemetryReceived")));
     auto node = lastEvent(g, "NODE_UPDATE");
     CHECK(nget(cJSON_GetObjectItem(node.get(), "node"), "lat") == 49.94);
+    CHECK(nget(cJSON_GetObjectItem(node.get(), "node"), "precisionBits") == 10);
     // Empty GPS reply does not delete the last known location.
     p = incoming(0xaabbccdd, 0, meshtastic_PortNum_POSITION_APP);
     position = meshtastic_Position_init_default;
@@ -466,6 +467,17 @@ int main(int argc, char **argv) {
     g.handleReceived(p); node = lastEvent(g, "NODE_UPDATE");
     CHECK(nget(cJSON_GetObjectItem(node.get(), "node"), "lat") == 49.94);
     CHECK(cJSON_IsFalse(cJSON_GetObjectItem(cJSON_GetObjectItem(node.get(), "node"), "gpsFix")));
+    CHECK(nget(cJSON_GetObjectItem(node.get(), "node"), "precisionBits") == 10);
+    for (unsigned bits : {15u, 19u, 32u, 0u, 33u}) {
+        position.has_latitude_i = position.has_longitude_i = true;
+        position.latitude_i = 0; position.longitude_i = 826100000; position.precision_bits = bits;
+        p.id = radio.nextId++;
+        p.decoded.payload.size = pb_encode_to_bytes(p.decoded.payload.bytes, sizeof(p.decoded.payload.bytes), &meshtastic_Position_msg, &position);
+        g.handleReceived(p);
+        node = lastEvent(g, "NODE_UPDATE");
+        auto *precision = cJSON_GetObjectItem(cJSON_GetObjectItem(node.get(), "node"), "precisionBits");
+        CHECK(cJSON_IsNumber(precision) && precision->valueint == int(bits <= 32 ? bits : 0));
+    }
     // Unknown node gets three requests with independent IDs.
     command(g, "{\"type\":\"CMD_PING_NODE\",\"targetNodeId\":1234567}");
     CHECK(radio.sent.back().decoded.portnum == meshtastic_PortNum_NODEINFO_APP);

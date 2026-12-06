@@ -1,4 +1,4 @@
-// Generated; do not edit. Source SHA-256: df841a557e18fff31870543cc83639ff1e3b9d1ce8a076d59ba18761f1d1ed54
+// Generated; do not edit. Source SHA-256: 30d98179d9a2c19e878011d75b2e852cc003cdaaf6813c3739fc06a063ec9775
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -116,6 +116,8 @@ static const Field fields_Node[] = {
     {"gasResistanceRxMs",52,4,0,false,true},
     {"pm25RxMs",53,4,0,false,true},
     {"co2RxMs",54,4,0,false,true},
+    {"precisionBits",55,13,0,false,true},
+    {"deviceRole",56,13,0,false,true},
     {"boardModelId",40,13,0,false,false},
     {"clearedFields",39,13,0,true,false},
 };
@@ -367,7 +369,7 @@ static const Message messages[] = {
     {fields_Error,2},
     {fields_Diagnostic,17},
     {fields_BootDiagnostic,7},
-    {fields_Node,54},
+    {fields_Node,56},
     {fields_GatewayInfo,17},
     {fields_NodeUpdate,3},
     {fields_BatchUpdate,2},

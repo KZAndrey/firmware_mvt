@@ -13,13 +13,19 @@ static bool mvt_websocket_send_control(esp_websocket_client_handle_t client, int
     const uint32_t started = _tick_get_ms();
     int offset = 0;
     while (offset < length + 6) {
-        int remaining = client->config->network_timeout_ms - (int)(uint32_t)(_tick_get_ms() - started);
+        const uint32_t call_started = _tick_get_ms();
+        int remaining = client->config->network_timeout_ms - (int)(uint32_t)(call_started - started);
         if (remaining <= 0) { mvt_ws_diagnostic(client, "control_deadline", -1, 0); return false; }
         errno = 0;
         int written = esp_transport_write(client->control_transport, (const char *)wire + offset, length + 6 - offset, remaining);
         if (written <= 0 || written > length + 6 - offset) {
+            const int saved_errno = errno;
+            const uint32_t finished = _tick_get_ms();
+            ESP_LOGE(TAG, "MVT_WSS_CONTROL opcode=%d accepted=%d total=%d ret=%d call_ms=%u elapsed_ms=%u call_budget_ms=%d",
+                     opcode, offset, length + 6, written, (unsigned)(finished - call_started),
+                     (unsigned)(finished - started), remaining);
             mvt_ws_diagnostic(client, opcode == WS_TRANSPORT_OPCODES_PING ? "ping_write" :
-                opcode == WS_TRANSPORT_OPCODES_PONG ? "pong_write" : "close_write", written, errno);
+                opcode == WS_TRANSPORT_OPCODES_PONG ? "pong_write" : "close_write", written, saved_errno);
             return false;
         }
         offset += written;

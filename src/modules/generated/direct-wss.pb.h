@@ -225,6 +225,10 @@ typedef struct _movetain_direct_v1_Node {
     uint64_t pm25RxMs;
     bool has_co2RxMs;
     uint64_t co2RxMs;
+    bool has_precisionBits;
+    uint32_t precisionBits;
+    bool has_deviceRole;
+    uint32_t deviceRole;
 } movetain_direct_v1_Node;
 
 typedef struct _movetain_direct_v1_GatewayInfo {
@@ -597,7 +601,7 @@ extern "C" {
 #define movetain_direct_v1_Error_init_default    {{{NULL}, NULL}, {{NULL}, NULL}}
 #define movetain_direct_v1_Diagnostic_init_default {0, 0, 0, {{NULL}, NULL}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, false, 0, false, 0}
 #define movetain_direct_v1_BootDiagnostic_init_default {0, 0, 0, 0, 0, 0, 0}
-#define movetain_direct_v1_Node_init_default     {0, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, 0, {{NULL}, NULL}, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, 0, false, 0, false, 0, {{NULL}, NULL}, {{NULL}, NULL}, false, 0, false, 0, {{NULL}, NULL}, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0}
+#define movetain_direct_v1_Node_init_default     {0, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, 0, {{NULL}, NULL}, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, 0, false, 0, false, 0, {{NULL}, NULL}, {{NULL}, NULL}, false, 0, false, 0, {{NULL}, NULL}, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0}
 #define movetain_direct_v1_GatewayInfo_init_default {false, movetain_direct_v1_Node_init_default, {{NULL}, NULL}, {{NULL}, NULL}, 0, 0, 0, 0, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, 0, 0, false, movetain_direct_v1_Diagnostic_init_default, false, movetain_direct_v1_Diagnostic_init_default, false, movetain_direct_v1_BootDiagnostic_init_default, 0}
 #define movetain_direct_v1_NodeUpdate_init_default {false, movetain_direct_v1_Node_init_default, 0, {{NULL}, NULL}}
 #define movetain_direct_v1_BatchUpdate_init_default {{{NULL}, NULL}, 0}
@@ -636,7 +640,7 @@ extern "C" {
 #define movetain_direct_v1_Error_init_zero       {{{NULL}, NULL}, {{NULL}, NULL}}
 #define movetain_direct_v1_Diagnostic_init_zero  {0, 0, 0, {{NULL}, NULL}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, false, 0, false, 0}
 #define movetain_direct_v1_BootDiagnostic_init_zero {0, 0, 0, 0, 0, 0, 0}
-#define movetain_direct_v1_Node_init_zero        {0, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, 0, {{NULL}, NULL}, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, 0, false, 0, false, 0, {{NULL}, NULL}, {{NULL}, NULL}, false, 0, false, 0, {{NULL}, NULL}, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0}
+#define movetain_direct_v1_Node_init_zero        {0, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, 0, {{NULL}, NULL}, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, 0, false, 0, false, 0, {{NULL}, NULL}, {{NULL}, NULL}, false, 0, false, 0, {{NULL}, NULL}, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0}
 #define movetain_direct_v1_GatewayInfo_init_zero {false, movetain_direct_v1_Node_init_zero, {{NULL}, NULL}, {{NULL}, NULL}, 0, 0, 0, 0, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, {{NULL}, NULL}, 0, 0, false, movetain_direct_v1_Diagnostic_init_zero, false, movetain_direct_v1_Diagnostic_init_zero, false, movetain_direct_v1_BootDiagnostic_init_zero, 0}
 #define movetain_direct_v1_NodeUpdate_init_zero  {false, movetain_direct_v1_Node_init_zero, 0, {{NULL}, NULL}}
 #define movetain_direct_v1_BatchUpdate_init_zero {{{NULL}, NULL}, 0}
@@ -767,6 +771,8 @@ extern "C" {
 #define movetain_direct_v1_Node_gasResistanceRxMs_tag 52
 #define movetain_direct_v1_Node_pm25RxMs_tag     53
 #define movetain_direct_v1_Node_co2RxMs_tag      54
+#define movetain_direct_v1_Node_precisionBits_tag 55
+#define movetain_direct_v1_Node_deviceRole_tag   56
 #define movetain_direct_v1_GatewayInfo_node_tag  1
 #define movetain_direct_v1_GatewayInfo_nodeName_tag 2
 #define movetain_direct_v1_GatewayInfo_firmwareVersion_tag 3
@@ -1087,7 +1093,9 @@ X(a, STATIC,   OPTIONAL, UINT64,   pressureRxMs,     50) \
 X(a, STATIC,   OPTIONAL, UINT64,   iaqRxMs,          51) \
 X(a, STATIC,   OPTIONAL, UINT64,   gasResistanceRxMs,  52) \
 X(a, STATIC,   OPTIONAL, UINT64,   pm25RxMs,         53) \
-X(a, STATIC,   OPTIONAL, UINT64,   co2RxMs,          54)
+X(a, STATIC,   OPTIONAL, UINT64,   co2RxMs,          54) \
+X(a, STATIC,   OPTIONAL, UINT32,   precisionBits,    55) \
+X(a, STATIC,   OPTIONAL, UINT32,   deviceRole,       56)
 #define movetain_direct_v1_Node_CALLBACK pb_default_field_callback
 #define movetain_direct_v1_Node_DEFAULT NULL
 

@@ -34,6 +34,23 @@ int __wrap_esp_transport_read(esp_transport_handle_t t,char* buffer,int len,int 
     return result;
 }
 extern "C" int __real_esp_transport_write(esp_transport_handle_t,const char*,int,int);
+#if MVT_WSS_NETWORK_OBSERVER
+// Observe the SDK's actual poll inside ssl_write without issuing another poll.
+extern "C" int __real_esp_transport_poll_write(esp_transport_handle_t, int);
+extern "C" __attribute__((used, noinline, externally_visible))
+int __wrap_esp_transport_poll_write(esp_transport_handle_t t, int timeout) {
+    if (!t || t != __atomic_load_n(&tlsParent, __ATOMIC_ACQUIRE))
+        return __real_esp_transport_poll_write(t, timeout);
+    const int result = __real_esp_transport_poll_write(t, timeout);
+    if (result <= 0) {
+        const int saved = errno;
+        ESP_LOGE("MVT_TLS_POLL", "write task=%s result=%d errno=%d budget_ms=%d",
+                 pcTaskGetName(nullptr), result, saved, timeout);
+        errno = saved;
+    }
+    return result;
+}
+#endif
 extern "C"
 #if defined(__GNUC__) && !defined(__clang__)
 __attribute__((used, noinline, externally_visible))

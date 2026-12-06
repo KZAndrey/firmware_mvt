@@ -109,7 +109,7 @@ Import("projenv")
 prefsLoc = projenv["PROJECT_DIR"] + "/version.properties"
 verObj = readProps(prefsLoc)
 if env.get("PIOENV") == "heltec-v3":
-    verObj["long"] = "2.7.15.05.12"
+    verObj["long"] = "2.7.15.06.12"
     local_build_name = os.environ.get("MVT_LOCAL_BUILD_NAME", "")
     if local_build_name:
         if not local_build_name.isalnum() or len(local_build_name) > 12:
@@ -123,6 +123,7 @@ if env.get("PIOENV") == "heltec-v3":
         verObj["long"] += "." + diagnostic_suffix
     network_observer = os.environ.get("MVT_WSS_NETWORK_OBSERVER") == "1"
     if network_observer:
+        env.Append(LINKFLAGS=["-Wl,--wrap=esp_transport_poll_write"])
         if not (diagnostic_suffix or local_build_name):
             raise ValueError("USB network observation requires a distinct local version")
         env.Append(CPPDEFINES=[("MVT_WSS_NETWORK_OBSERVER", 1)])
