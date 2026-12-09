@@ -109,14 +109,17 @@ Import("projenv")
 prefsLoc = projenv["PROJECT_DIR"] + "/version.properties"
 verObj = readProps(prefsLoc)
 if env.get("PIOENV") == "heltec-v3":
-    verObj["long"] = "2.7.15.06.12"
+    verObj["long"] = "2.7.15.09.12"
     local_build_name = os.environ.get("MVT_LOCAL_BUILD_NAME", "")
     if local_build_name:
         if not local_build_name.isalnum() or len(local_build_name) > 12:
             raise ValueError("Invalid local USB build name")
         verObj["long"] += "." + local_build_name
-    # Optional local USB diagnostic suffix; production builds keep the release version.
+    # The .dg build has observation only. Never include the fault-injection controls.
     diagnostic_suffix = os.environ.get("MVT_DIAGNOSTIC_SUFFIX", "")
+    if diagnostic_suffix == "dg" and (local_build_name or os.environ.get("MVT_WSS_NETWORK_OBSERVER") != "1"
+                                      or os.environ.get("MVT_WSS_STRESS_TEST") == "1"):
+        raise ValueError("The dg release requires the network observer and forbids stress controls")
     if diagnostic_suffix:
         if not diagnostic_suffix.isalnum() or len(diagnostic_suffix) > 12:
             raise ValueError("Invalid diagnostic version suffix")
@@ -137,7 +140,7 @@ if env.get("PIOENV") == "heltec-v3":
         projenv.Append(CPPDEFINES=[("MVT_WSS_STRESS_TEST", 1)])
         env.Append(LINKFLAGS=["-Wl,--wrap=esp_wifi_init"])
     verObj["short"] = "2.7.15"
-    generation = int(os.environ.get("MVT_OTA_GENERATION", "46"))
+    generation = int(os.environ.get("MVT_OTA_GENERATION", "47"))
     if generation < 0 or generation > 2147483647:
         raise ValueError("Invalid OTA generation")
     ota_header = join(env["PROJECT_DIR"], "src/modules/MvtOtaGeneration.h")
