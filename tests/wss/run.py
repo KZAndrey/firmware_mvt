@@ -24,6 +24,11 @@ from nodedb_capacity_test import run as test_nodedb_capacity
 test_nodedb_capacity(root, build, zig, env)
 from mqtt_proxy_test import run as test_mqtt_proxy
 test_mqtt_proxy(root, build, zig, env)
+for target in ('observer_test', 'websocket_send_test'):
+    out = build / (target + '_observer.exe')
+    subprocess.run([zig,'c++','-std=c++14','-O0','-DMVT_WSS_NETWORK_OBSERVER=1',
+                    'tests/wss/'+target+'.cpp','-o',str(out)],env=env,check=True)
+    subprocess.run([str(out)],check=True)
 memory_trace=build/'memory_trace_test.exe'
 subprocess.run([zig,'c++','-std=c++14','-O0','tests/wss/memory_trace_test.cpp','-o',str(memory_trace)],env=env,check=True)
 subprocess.run([str(memory_trace)],check=True)
@@ -93,6 +98,11 @@ subprocess.run([str(tls_read_test)], check=True)
 tls_routing_test = build / 'tls_read_routing_test.exe'
 subprocess.run([zig, 'c++', '-std=c++14', '-O0', '-DHAS_MVT_WSS_GATEWAY=1', '-Itests/tls-read/stubs', '-Isrc', 'tests/tls-read/routing_test.cpp', 'src/platform/esp32/MvtTlsRead.cpp', '-o', str(tls_routing_test)], env=env, check=True)
 subprocess.run([str(tls_routing_test)], check=True)
+tls_observer = build / 'tls_observer_test.exe'
+subprocess.run([zig, 'c++', '-std=c++14', '-O0', '-DHAS_MVT_WSS_GATEWAY=1', '-DMVT_WSS_NETWORK_OBSERVER=1',
+                '-Itests/tls-read/stubs', '-Isrc', 'tests/tls-read/routing_test.cpp',
+                'src/platform/esp32/MvtTlsRead.cpp', '-o', str(tls_observer)], env=env, check=True)
+subprocess.run([str(tls_observer)], check=True)
 nanopb = root / '.pio/libdeps/heltec-v3/Nanopb'
 cjson = root / '.tools/cjson'
 if not (cjson / 'cJSON.c').exists():

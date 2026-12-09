@@ -10,6 +10,10 @@ template <size_t Bytes> class MvtTlsBufferPool {
     alignas(16) unsigned char buffers[2][Stride] = {};
     uint32_t used = 0;
 public:
+    unsigned occupied() const {
+        const unsigned mask = __atomic_load_n(&used, __ATOMIC_RELAXED);
+        return (mask & 1u) + ((mask >> 1) & 1u);
+    }
     void *allocate(size_t bytes) {
         if (bytes != Bytes) return nullptr;
         uint32_t previous = __atomic_load_n(&used, __ATOMIC_RELAXED);

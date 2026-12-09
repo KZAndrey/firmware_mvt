@@ -117,7 +117,7 @@ if env.get("PIOENV") == "heltec-v3":
         verObj["long"] += "." + local_build_name
     # The .dg build has observation only. Never include the fault-injection controls.
     diagnostic_suffix = os.environ.get("MVT_DIAGNOSTIC_SUFFIX", "")
-    if diagnostic_suffix == "dg" and (local_build_name or os.environ.get("MVT_WSS_NETWORK_OBSERVER") != "1"
+    if diagnostic_suffix in ("dg", "dg2") and (local_build_name or os.environ.get("MVT_WSS_NETWORK_OBSERVER") != "1"
                                       or os.environ.get("MVT_WSS_STRESS_TEST") == "1"):
         raise ValueError("The dg release requires the network observer and forbids stress controls")
     if diagnostic_suffix:
@@ -140,7 +140,7 @@ if env.get("PIOENV") == "heltec-v3":
         projenv.Append(CPPDEFINES=[("MVT_WSS_STRESS_TEST", 1)])
         env.Append(LINKFLAGS=["-Wl,--wrap=esp_wifi_init"])
     verObj["short"] = "2.7.15"
-    generation = int(os.environ.get("MVT_OTA_GENERATION", "47"))
+    generation = int(os.environ.get("MVT_OTA_GENERATION", "48"))
     if generation < 0 or generation > 2147483647:
         raise ValueError("Invalid OTA generation")
     ota_header = join(env["PROJECT_DIR"], "src/modules/MvtOtaGeneration.h")

@@ -11,7 +11,7 @@ import re
 
 
 def check(app, factory, version, generation):
-    if not re.fullmatch(r"2\.7\.15\.\d{2}\.\d{2}\.dg", version) or generation < 1:
+    if not re.fullmatch(r"2\.7\.15\.\d{2}\.\d{2}\.dg2?", version) or generation < 1:
         raise ValueError("Expected a .dg release and a positive generation")
     if not (1024 < len(app) <= 0x330000 and app[0] == 0xE9 and app[12:14] == b"\x09\0"):
         raise ValueError("Invalid ESP32-S3 application or partition size")
@@ -22,6 +22,10 @@ def check(app, factory, version, generation):
                      b"relay.movetain.app", b"precisionBits", b"deviceRole"):
         if required not in app:
             raise ValueError(f"Missing marker {required!r}")
+    if version.endswith(".dg2"):
+        for required in (b"MVT_NET_FAULT", b"MVT_MEM_PHASE", b"MVT_WSS_QUEUES", b"MVT_WSS_STORES", b"MVT_DATA_WRITE", b"MVT_TLS_IO"):
+            if required not in app:
+                raise ValueError(f"Missing dg2 marker {required!r}")
     for forbidden in (b"MVT_STRESS ", b"MVT_TLS_TEST", b"MVT WSS TEST"):
         if forbidden in app:
             raise ValueError(f"Found stress control marker {forbidden!r}")

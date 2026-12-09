@@ -68,6 +68,15 @@ static int esp_websocket_client_send_with_opcode(esp_websocket_client_handle_t c
         wlen = esp_transport_ws_send_raw(client->transport, current_opcode, (char *)client->tx_buffer, need_write, remaining);
         if (wlen != need_write) {
             ret = wlen;
+#if MVT_WSS_NETWORK_OBSERVER
+            const int saved_errno = errno;
+            const uint32_t end = (uint32_t)_tick_get_ms();
+            // widx covers completed fragments only. A zero return from the SDK
+            // cannot prove whether it already sent a frame header.
+            ESP_LOGE(TAG, "MVT_DATA_WRITE uptime_ms=%u tx_opcode=%u total=%d completed=%d requested=%d ret=%d errno=%d elapsed_ms=%u budget_ms=%d",
+                     (unsigned)end, (unsigned)opcode, len, widx, need_write, ret, saved_errno, (unsigned)(end-started), remaining);
+            errno = saved_errno;
+#endif
             mvt_ws_diagnostic(client, "write", ret, errno);
             ESP_LOGE(TAG, "Network error: esp_transport_write() returned %d, errno=%d", ret, errno);
             esp_websocket_client_abort_connection(client);

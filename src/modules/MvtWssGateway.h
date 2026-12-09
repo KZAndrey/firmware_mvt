@@ -33,6 +33,13 @@ public:
 protected:
     int32_t runOnce() override;
 private:
+#if MVT_WSS_NETWORK_OBSERVER
+    MvtSampleClock sampleClock;
+    MvtWssPeak rxPeak, offlinePeak, snapshotPeak;
+    uint32_t observerSession = 0, lastFaultReport = 0;
+    void observeMemory(const char *phase);
+    void observeTick(int wifi);
+#endif
 #if MVT_WSS_STRESS_TEST
     void stressTick();
     void stressSample(const char *phase);

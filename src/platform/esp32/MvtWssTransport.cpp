@@ -64,8 +64,10 @@ bool MvtWssTransport::sendOwned(char *text,size_t length,void (*dispose)(void *)
 }
 bool MvtWssTransport::sendBuffer(const char *text,size_t length,void (*dispose)(void *),bool priority,bool replay) {
     if (!connected() || state != Running || !text || !length || length > 4096) return false;
-    if (messages.fetch_add(1) >= (priority?MAX_MESSAGES:MAX_MESSAGES-1)) { --messages; return false; }
-    if (bytes.fetch_add(length) + length > MAX_BYTES) {
+    const unsigned queuedCount = messages.fetch_add(1) + 1;
+    if (queuedCount > (priority?MAX_MESSAGES:MAX_MESSAGES-1)) { --messages; return false; }
+    const size_t queuedSize = bytes.fetch_add(length) + length;
+    if (queuedSize > MAX_BYTES) {
         bytes.fetch_sub(length); --messages; return false;
     }
     auto *entry = static_cast<Entry *>(malloc(sizeof(Entry) + (dispose?0:length+1)));
@@ -80,6 +82,9 @@ bool MvtWssTransport::sendBuffer(const char *text,size_t length,void (*dispose)(
         xQueueSend(priority ? urgent : pending, &entry, 0) == pdTRUE;
     xSemaphoreGive(admission);
     if (!accepted) { entry->dispose=nullptr;release(entry); }
+#if MVT_WSS_NETWORK_OBSERVER
+    else txPeak.observe(queuedCount, queuedSize);
+#endif
     return accepted;
 }
 

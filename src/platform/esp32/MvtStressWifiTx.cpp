@@ -5,6 +5,10 @@
 #include <cerrno>
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
+#if MVT_WSS_NETWORK_OBSERVER
+#include "MvtNetworkObserver.h"
+MvtTxFaults mvtTxFaults;
+#endif
 // Optional USB observation: forward every call unchanged and count the
 // driver's result. No logging or allocation on the transmit path. Only the
 // first no-memory result inspects heaps (using the SDK's heap locks).
@@ -37,7 +41,12 @@ static void captureFirstFailure() {
 static void record(int result) {
     __atomic_add_fetch(&calls,1,__ATOMIC_RELAXED);
     if(result!=ESP_OK){
-        __atomic_add_fetch(&failures,1,__ATOMIC_RELAXED);
+        const auto sequence = __atomic_add_fetch(&failures,1,__ATOMIC_RELAXED);
+#if MVT_WSS_NETWORK_OBSERVER
+        mvtTxFaults.push(uint32_t(esp_timer_get_time()/1000),sequence,result);
+#else
+        (void)sequence;
+#endif
         __atomic_store_n(&lastError,result,__ATOMIC_RELAXED);
         if(result==ESP_ERR_NO_MEM){
             __atomic_add_fetch(&noMemory,1,__ATOMIC_RELAXED);

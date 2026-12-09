@@ -1,6 +1,9 @@
 #pragma once
 #if HAS_MVT_WSS_GATEWAY
 #include <atomic>
+#if MVT_WSS_NETWORK_OBSERVER
+#include "MvtNetworkObserver.h"
+#endif
 #include <string>
 #include "esp_websocket_client.h"
 #include <freertos/FreeRTOS.h>
@@ -32,9 +35,14 @@ public:
     // On success the queue owns text; on failure ownership stays with caller.
     bool sendOwned(char *text, size_t length, void (*dispose)(void *), bool priority, bool replay);
     bool takeFailed(std::string &text, uint32_t &epoch);
-#if MVT_WSS_STRESS_TEST
+#if MVT_WSS_NETWORK_OBSERVER
+    MvtWssPeak txPeak;
+#endif
+#if MVT_WSS_STRESS_TEST || MVT_WSS_NETWORK_OBSERVER
     unsigned queuedMessages() const { return messages.load(); }
     unsigned queuedBytes() const { return unsigned(bytes.load()); }
+#endif
+#if MVT_WSS_STRESS_TEST
     unsigned workerStackMinimum() const { return worker ? uxTaskGetStackHighWaterMark(worker) : 0; }
 #endif
 private:

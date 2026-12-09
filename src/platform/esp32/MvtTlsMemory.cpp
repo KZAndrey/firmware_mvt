@@ -14,6 +14,11 @@ static_assert(MBEDTLS_SSL_IN_BUFFER_LEN == MBEDTLS_SSL_OUT_BUFFER_LEN,
               "Review reserved TLS buffers when changing the pinned SDK");
 static MvtTlsBufferPool<MBEDTLS_SSL_IN_BUFFER_LEN> recordBuffers;
 static TaskHandle_t websocketTask;
+#if MVT_WSS_NETWORK_OBSERVER
+static unsigned recordFallbacks;
+extern "C" unsigned mvt_tls_reserved_in_use(void) { return recordBuffers.occupied(); }
+extern "C" unsigned mvt_tls_record_fallbacks(void) { return __atomic_load_n(&recordFallbacks, __ATOMIC_RELAXED); }
+#endif
 
 static void *tlsCalloc(size_t count, size_t size)
 {
@@ -23,6 +28,9 @@ static void *tlsCalloc(size_t count, size_t size)
         if (void *buffer = recordBuffers.allocate(bytes)) {
             return buffer;
         }
+#if MVT_WSS_NETWORK_OBSERVER
+        if (bytes == MBEDTLS_SSL_IN_BUFFER_LEN) __atomic_add_fetch(&recordFallbacks, 1u, __ATOMIC_RELAXED);
+#endif
     }
     // Other allocations and TLS users retain the pinned SDK's internal-memory
     // allocator. Do not redirect them to PSRAM or weaken certificate checking.

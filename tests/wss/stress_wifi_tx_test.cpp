@@ -34,6 +34,14 @@ int main(){
     assert(mvt_wifi_tx_first_failure(first));
     assert(first[0]==123456&&first[1]==12000&&first[2]==3000&&first[3]==100);
     assert(first[4]==10&&first[7]==13&&first[8]==16&&first[9]==17);
+#if MVT_WSS_NETWORK_OBSERVER
+    MvtTxFault event;
+    for (unsigned i=1; i<=4; ++i) {
+        assert(mvtTxFaults.pop(event));
+        assert(event.at==123456 && event.sequence==i && event.result==(i<=2?ESP_ERR_NO_MEM:-17));
+    }
+    assert(!mvtTxFaults.pop(event) && mvtTxFaults.drops()==0);
+#endif
     assert(heapReads==3); // Repeated failures must not repeatedly inspect heaps.
     puts("PASS WiFi transmit probe: exact arguments/results preserved; success, memory and other errors counted");
 }

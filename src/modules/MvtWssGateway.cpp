@@ -42,6 +42,9 @@
 #endif
 
 MvtWssGateway *mvtWssGateway = nullptr;
+#if MVT_WSS_NETWORK_OBSERVER
+#include "MvtWssObserver.inc"
+#endif
 #if MVT_WSS_STRESS_TEST
 void MvtWssGateway::stressSample(const char *phase) {
     static bool formatChecked=false;
@@ -403,15 +406,30 @@ void MvtWssGateway::receiveFrame(const esp_websocket_event_data_t &d) {
         // string allocation on the ESP32's fragmented internal heap.
         auto *message = new (std::nothrow) MvtWssRxBuffer(std::move(frame));
         if (message) {
+#if MVT_WSS_NETWORK_OBSERVER
+            const size_t rxSize = message->size();
+            const size_t rxQueued = incomingBytes.fetch_add(rxSize) + rxSize;
+            const unsigned rxCount = incoming ? unsigned(uxQueueMessagesWaiting(incoming)) + 1u : 0u;
+#else
             incomingBytes.fetch_add(message->size());
+#endif
             if (!incoming || xQueueSend(incoming, &message, 0) != pdTRUE) {
                 incomingBytes.fetch_sub(message->size());delete message; inputFault = true;
             }
+#if MVT_WSS_NETWORK_OBSERVER
+            else rxPeak.observe(rxCount, unsigned(rxQueued));
+#endif
         } else inputFault = true;
         frame.clear(); frameExpected = 0;
     }
 }
 void MvtWssGateway::disconnectWs() {
+#if MVT_WSS_NETWORK_OBSERVER
+    if (!retiring && (transport.active() || connecting || authenticated || connectionEnded || inputFault)) {
+        sampleClock.stopped();
+        observeMemory("disconnect");
+    }
+#endif
     mvtOtaUpdater.onDisconnect();
     retirementNeedsDelay = retirementNeedsDelay || transport.active() || connecting || connectionEnded.load() || inputFault.load();
     transport.stop();
@@ -433,6 +451,9 @@ void MvtWssGateway::finishDisconnect() {
     while (incoming && xQueueReceive(incoming, &p, 0) == pdTRUE) delete p;
     incomingBytes.store(0); // producer has joined before this drain
     retiring = false;
+#if MVT_WSS_NETWORK_OBSERVER
+    if (retirementNeedsDelay) observeMemory("retired");
+#endif
     if (retirementNeedsDelay) lastConnectAttemptMs = millis();
     retirementNeedsDelay = false;
 #if MVT_WSS_STRESS_TEST
@@ -442,6 +463,10 @@ void MvtWssGateway::finishDisconnect() {
 void MvtWssGateway::connectWs() {
     if (transport.active()) { disconnectWs(); return; }
     if (mvtOtaUpdater.workerRunning()) return;
+#if MVT_WSS_NETWORK_OBSERVER
+    ++observerSession;
+    observeMemory("preconnect");
+#endif
     LOG_INFO("MVT WSS connect heap=%u largest=%u",ESP.getFreeHeap(),ESP.getMaxAllocHeap());
 #if MVT_WSS_STRESS_TEST
     stressSample("preconnect");
@@ -489,6 +514,9 @@ void MvtWssGateway::bufferEvent(std::string text) {
         outgoing.pop_front(); LOG_WARN("MVT offline event buffer full; oldest event dropped");
     }
     outgoing.push_back(std::move(text));
+#if MVT_WSS_NETWORK_OBSERVER
+    offlinePeak.observe(unsigned(outgoing.size()), mvtStringBytes(outgoing));
+#endif
 }
 uint8_t MvtWssGateway::effectiveHopLimit() const {
     return config.lora.hop_limit;
@@ -690,6 +718,10 @@ void MvtWssGateway::sendSnapshot() {
         snapshot.push_back("W" + w.first);
     }
     }
+#if MVT_WSS_NETWORK_OBSERVER
+    snapshotPeak.observe(unsigned(snapshot.size()+snapshotNodes.size()),
+        unsigned(mvtStringBytes(snapshot)+snapshotNodes.size()*sizeof(uint32_t)));
+#endif
     // At most one snapshot item per turn so LoRa processing stays responsive.
     if (!snapshot.empty()||!snapshotNodes.empty()) {
         const bool fromDatabase=!snapshotNodes.empty();
@@ -1299,6 +1331,10 @@ void MvtWssGateway::handleIncomingDocument(cJSON *document) {
         // The persisted device setting is authoritative on reconnect.
         if (!authSent) return;
         authenticated = true; displayError = nullptr; retryDelayMs = 15000; snapshotPending = true; lastServerAckMs = millis();
+#if MVT_WSS_NETWORK_OBSERVER
+        sampleClock.authenticated(uint32_t(esp_timer_get_time()/1000));
+        observeMemory("authenticated");
+#endif
         LOG_INFO("MVT WSS authenticated"); lastHeartbeatMs = 0; gatewayInfoPending=true;
 #if MVT_WSS_STRESS_TEST
         stressSample("authenticated");
@@ -1714,6 +1750,9 @@ int32_t MvtWssGateway::runOnce() {
     stressTick();
 #endif
     const int wifiStatus = int(WiFi.status());
+#if MVT_WSS_NETWORK_OBSERVER
+    observeTick(wifiStatus);
+#endif
     if (wifiStatus != lastWifiStatus) {
         LOG_WARN("MVT WSS wifi old=%d new=%d uptime=%u", lastWifiStatus, wifiStatus, unsigned(millis()));
         lastWifiStatus = wifiStatus;
