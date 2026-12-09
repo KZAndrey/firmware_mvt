@@ -50,6 +50,7 @@ bool mvt_wss_latest_diagnostic(MvtWssDiagnostic *out) { *out = testDiagnostic; r
 #define private public
 #define protected public
 #include "modules/MvtWssGateway.h"
+#include "modules/MvtRelayEndpoint.h"
 #undef protected
 #undef private
 #include "modules/MvtPayload.h"
@@ -155,6 +156,11 @@ void healthyTick(MvtWssGateway &g) {
     }
 }
 int main(int argc, char **argv) {
+    const std::string directEndpoint = "wss://relay.movetain.app:443/ws";
+    for (const auto *url : {"", "movetain.app", "wss://movetain.app/ws", "wss://movetain.app:443/ws", "relay.movetain.app:443"})
+        assert(mvtRelayEndpoint(url) == directEndpoint);
+    for (const auto *url : {"wss://example.org/ws", "wss://movetain.app/ws?test", "ws://movetain.app/ws", "wss://movetain.app.evil/ws"})
+        assert(mvtRelayEndpoint(url) == url);
     CHECK(mvtOtaHealth::ready(true,true,true,1000,27260,16372));
     CHECK(!mvtOtaHealth::ready(false,true,true,1000,27260,16372));
     CHECK(!mvtOtaHealth::ready(true,false,true,1000,27260,16372));

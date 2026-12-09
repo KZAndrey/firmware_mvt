@@ -1,6 +1,7 @@
 #include "configuration.h"
 #if HAS_MVT_WSS_GATEWAY
 #include "MvtWssGateway.h"
+#include "MvtRelayEndpoint.h"
 #include "MvtGpioSetup.h"
 #include "SafeFile.h"
 #include "MvtWssMessageCodec.h"
@@ -445,10 +446,7 @@ void MvtWssGateway::connectWs() {
 #if MVT_WSS_STRESS_TEST
     stressSample("preconnect");
 #endif
-    std::string url = configuredAddress.empty() ? "wss://movetain.app/ws" : configuredAddress;
-    if (url.find("://") == std::string::npos) url = "wss://" + url;
-    size_t hostEnd = url.find('/', url.find("://") + 3);
-    if (hostEnd == std::string::npos) url += "/ws";
+    std::string url = mvtRelayEndpoint(configuredAddress);
     // Relay keys must never be sent in cleartext.
     if (url.compare(0, 6, "wss://") != 0) { authBlocked = true; displayError = "BADURL"; LOG_WARN("MVT requires wss://"); return; }
 #if MVT_WSS_STRESS_TEST
